@@ -17,6 +17,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Power,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAccounting } from '../../context/AccountingContext';
@@ -32,21 +33,38 @@ import { PinchZoomReportWrapper } from '../common/PinchZoomReportWrapper';
 import { exportStructuredExcel, exportStructuredPdf } from '../../utils/reportExportUtils';
 import { getCurrentShamsiDate } from '../../utils/dateUtils';
 
-const SECTION_LABELS: { key: AppSectionKey; label: string }[] = [
-  { key: 'pos', label: 'صندوق فروش بارکدی و بستن صندوق روزانه' },
-  { key: 'dashboard', label: 'داشبورد فروشگاه' },
-  { key: 'invoices', label: 'فاکتور خرید از تامین‌کننده و فروش' },
-  { key: 'warehouses', label: 'اتیکت بارکد و انبارگردانی فروشگاه' },
-  { key: 'expenses', label: 'هزینه‌های فروشگاه' },
-  { key: 'financial_ops', label: 'دریافت، پرداخت و دفتر چک' },
-  { key: 'contacts', label: 'تامین‌کنندگان و مشتریان' },
-  { key: 'banks', label: 'بانک، صندوق و کارتخوان' },
-  { key: 'products', label: 'لیست پوشاک و کالاها' },
-  { key: 'accounting', label: 'اسناد حسابداری و کدینگ' },
-  { key: 'reports', label: 'سود و زیان و گزارش‌های مالی' },
-  { key: 'settings', label: 'تنظیمات فروشگاه و سال مالی' },
-  { key: 'users_audit', label: 'مدیریت فروشندگان و عملکرد' },
+const SECTION_GROUPS: { title: string; items: { key: AppSectionKey; label: string }[] }[] = [
+  {
+    title: 'عملیات روزانه فروشگاه',
+    items: [
+      { key: 'pos', label: 'صندوق فروش (POS) و بستن صندوق' },
+      { key: 'dashboard', label: 'داشبورد فروشگاه' },
+      { key: 'invoices', label: 'فاکتور خرید و فروش' },
+      { key: 'warehouses', label: 'اتیکت بارکد و انبارگردانی' },
+      { key: 'products', label: 'لیست پوشاک و کالاها' },
+    ],
+  },
+  {
+    title: 'دفاتر و حسابداری',
+    items: [
+      { key: 'expenses', label: 'هزینه‌های فروشگاه' },
+      { key: 'financial_ops', label: 'دریافت، پرداخت و دفتر چک' },
+      { key: 'contacts', label: 'تامین‌کنندگان و مشتریان' },
+      { key: 'banks', label: 'بانک، صندوق و کارتخوان' },
+      { key: 'accounting', label: 'اسناد حسابداری و کدینگ' },
+    ],
+  },
+  {
+    title: 'گزارش‌ها و مدیریت سیستم',
+    items: [
+      { key: 'reports', label: 'سود و زیان و گزارش‌های مالی' },
+      { key: 'settings', label: 'تنظیمات فروشگاه و سال مالی' },
+      { key: 'users_audit', label: 'مدیریت کاربران و عملکرد' },
+    ],
+  },
 ];
+
+const SECTION_LABELS: { key: AppSectionKey; label: string }[] = SECTION_GROUPS.flatMap((g) => g.items);
 
 const ROLE_LABELS: Record<AppUserRole, string> = {
   admin: 'مدیر فروشگاه (دسترسی کامل و تایید صندوق)',
@@ -114,6 +132,19 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
       canManageBackupAndYearEnd: false,
     };
   }
+  if (role === 'warehouse_clerk') {
+    return {
+      sections: ['dashboard', 'warehouses', 'products'],
+      canCreate: true,
+      canEdit: false,
+      canDelete: false,
+      canApprovePayments: false,
+      canManageWarehouses: true,
+      canExportReports: false,
+      canManageUsers: false,
+      canManageBackupAndYearEnd: false,
+    };
+  }
   if (role === 'sales') {
     return {
       sections: ['pos', 'dashboard', 'products', 'warehouses', 'contacts'],
@@ -140,7 +171,13 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
   };
 }
 
-export const UsersAndAuditView: React.FC = () => {
+interface UsersAndAuditViewProps {
+  embeddedInSettings?: boolean;
+}
+
+export const UsersAndAuditView: React.FC<UsersAndAuditViewProps> = ({
+  embeddedInSettings = false,
+}) => {
   const {
     hasUsers,
     currentUser,
@@ -151,6 +188,7 @@ export const UsersAndAuditView: React.FC = () => {
     deleteUser,
     fetchAuditLogs,
   } = useAuth();
+  const isActorAdmin = !hasUsers || currentUser?.role === 'admin';
   const { settings } = useAccounting();
 
   const [activeTab, setActiveTab] = useState<'users' | 'audit'>('users');
@@ -367,6 +405,23 @@ export const UsersAndAuditView: React.FC = () => {
     }
   };
 
+  const handleToggleUserActive = async (u: AppUserProfile) => {
+    setLoading(true);
+    const res = await updateUser(u.id, { isActive: !u.isActive });
+    setLoading(false);
+    if (res.ok) {
+      showMsg(
+        'success',
+        !u.isActive
+          ? `حساب کاربری «${u.fullName}» فعال شد.`
+          : `حساب کاربری «${u.fullName}» موقتاً غیرفعال شد.`
+      );
+      void loadUsers();
+    } else {
+      showMsg('error', res.error || 'خطا در تغییر وضعیت کاربر');
+    }
+  };
+
   const sectionLabelMap = useMemo(() => {
     const map: Record<string, string> = {};
     SECTION_LABELS.forEach((s) => {
@@ -437,9 +492,16 @@ export const UsersAndAuditView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-base sm:text-lg font-bold text-[#171717] tracking-tight">
-            کاربران، سطح دسترسی و گزارش عملکرد
-          </h2>
+          {embeddedInSettings ? (
+            <h3 className="text-sm font-bold text-[#171717] flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#0F5C52]" />
+              <span>مدیریت کاربران، سطح دسترسی و گزارش عملکرد</span>
+            </h3>
+          ) : (
+            <h2 className="text-base sm:text-lg font-bold text-[#171717] tracking-tight">
+              کاربران، سطح دسترسی و گزارش عملکرد
+            </h2>
+          )}
           <p className="text-[11px] text-[#5C5C57]">
             تعریف نام کاربری و رمز عبور رمزنگاری‌شده، تنظیم دسترسی ثبت/ویرایش/حذف و ردیابی کامل فعالیت هر کاربر
           </p>
@@ -623,6 +685,7 @@ export const UsersAndAuditView: React.FC = () => {
               <div className="divide-y divide-[#EFEFEA]">
                 {users.map((u) => {
                   const isSelf = currentUser?.id === u.id;
+                  const cannotTouchAdmin = !isActorAdmin && u.role === 'admin';
                   return (
                     <div
                       key={u.id}
@@ -641,11 +704,13 @@ export const UsersAndAuditView: React.FC = () => {
                           >
                             • {ROLE_LABELS[u.role]}
                           </span>
-                          {!u.isActive && (
-                            <span className="text-[10px] font-semibold text-[#B91C1C]">
-                              • غیرفعال
-                            </span>
-                          )}
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              u.isActive ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                            }`}
+                          >
+                            • {u.isActive ? 'فعال' : 'غیرفعال'}
+                          </span>
                           {isSelf && (
                             <span className="text-[10px] font-semibold text-[#0F5C52]">
                               (کاربر فعلی)
@@ -679,35 +744,61 @@ export const UsersAndAuditView: React.FC = () => {
                             </strong>
                           </span>
                           <span>
-                            منوها: <strong className="font-mono text-[#171717]">{u.permissions.sections.length}</strong> بخش
+                            بکاپ:{' '}
+                            <strong className={u.permissions.canManageBackupAndYearEnd ? 'text-[#15803D]' : 'text-[#8A8A82]'}>
+                              {u.permissions.canManageBackupAndYearEnd ? 'مجاز' : 'خیر'}
+                            </strong>
+                          </span>
+                          <span>
+                            منوها: <strong className="font-mono text-[#171717]">{u.permissions.sections.length}/{SECTION_LABELS.length}</strong> بخش
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0 self-end md:self-center">
-                        <button
-                          type="button"
-                          onClick={() => openEditUser(u)}
-                          className="px-2.5 py-1.5 bg-white hover:bg-[#F7F7F5] border border-[#E5E5DF] text-[#171717] rounded-lg text-[11px] font-semibold flex items-center gap-1 transition"
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-[#0F5C52]" />
-                          <span>ویرایش و دسترسی</span>
-                        </button>
+                        {!isSelf && !cannotTouchAdmin && (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => void handleToggleUserActive(u)}
+                            className={`px-2 py-1.5 border rounded-lg text-[11px] font-semibold flex items-center gap-1 transition whitespace-nowrap ${
+                              u.isActive
+                                ? 'bg-white border-[#E5E5DF] text-[#5C5C57] hover:bg-[#FEF2F2] hover:text-[#B91C1C] hover:border-[#FECACA]'
+                                : 'bg-[#ECF5F3] border-[#C6E2DC] text-[#0F5C52] hover:bg-[#D9EDE9]'
+                            }`}
+                            title={u.isActive ? 'غیرفعال‌سازی حساب' : 'فعال‌سازی حساب'}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                            <span>{u.isActive ? 'غیرفعال' : 'فعال'}</span>
+                          </button>
+                        )}
+
+                        {!cannotTouchAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => openEditUser(u)}
+                            className="px-2.5 py-1.5 bg-white hover:bg-[#F7F7F5] border border-[#E5E5DF] text-[#171717] rounded-lg text-[11px] font-semibold flex items-center gap-1 transition whitespace-nowrap"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-[#0F5C52]" />
+                            <span>ویرایش و دسترسی</span>
+                          </button>
+                        )}
 
                         {!isSelf &&
+                          !cannotTouchAdmin &&
                           (confirmDeleteUserId === u.id ? (
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => void handleConfirmDeleteUser(u.id)}
-                                className="px-2.5 py-1.5 bg-[#B91C1C] text-white rounded-lg text-[11px] font-semibold"
+                                className="px-2.5 py-1.5 bg-[#B91C1C] text-white rounded-lg text-[11px] font-semibold whitespace-nowrap"
                               >
                                 تایید حذف
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteUserId(null)}
-                                className="px-2 py-1.5 bg-white border border-[#E5E5DF] text-[#5C5C57] rounded-lg text-[11px]"
+                                className="px-2 py-1.5 bg-white border border-[#E5E5DF] text-[#5C5C57] rounded-lg text-[11px] whitespace-nowrap"
                               >
                                 انصراف
                               </button>
@@ -961,21 +1052,64 @@ export const UsersAndAuditView: React.FC = () => {
                     onChange={(e) => handleRoleChange(e.target.value as AppUserRole)}
                     className="w-full px-3 py-2 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl outline-none focus:border-[#0F5C52]"
                   >
-                    {Object.entries(ROLE_LABELS).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
+                    {Object.entries(ROLE_LABELS)
+                      .filter(([k]) => isActorAdmin || k !== 'admin')
+                      .map(([k, lbl]) => (
+                        <option key={k} value={k}>
+                          {lbl}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
 
               {/* Action Permissions */}
               <div className="p-3.5 bg-[#FBFBF9] border border-[#EFEFEA] rounded-xl space-y-2.5">
-                <div className="font-bold text-[#171717] flex items-center justify-between">
+                <div className="font-bold text-[#171717] flex flex-wrap items-center justify-between gap-2">
                   <span>مجوزهای عملیاتی (ثبت، ویرایش، حذف و حساس)</span>
-                  {formRole === 'admin' && (
+                  {formRole === 'admin' ? (
                     <span className="text-[10px] text-[#0F5C52]">مدیر کل همیشه دسترسی کامل دارد</span>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormPerms((prev) => ({
+                            ...prev,
+                            canCreate: true,
+                            canEdit: true,
+                            canDelete: true,
+                            canApprovePayments: true,
+                            canManageWarehouses: true,
+                            canExportReports: true,
+                            canManageBackupAndYearEnd: true,
+                            canManageUsers: isActorAdmin ? true : prev.canManageUsers,
+                          }))
+                        }
+                        className="px-2 py-0.5 bg-white border border-[#E5E5DF] hover:border-[#0F5C52] text-[#0F5C52] rounded-md"
+                      >
+                        فعال همه
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormPerms((prev) => ({
+                            ...prev,
+                            canCreate: false,
+                            canEdit: false,
+                            canDelete: false,
+                            canApprovePayments: false,
+                            canManageWarehouses: false,
+                            canExportReports: false,
+                            canManageBackupAndYearEnd: false,
+                            canManageUsers: false,
+                          }))
+                        }
+                        className="px-2 py-0.5 bg-white border border-[#E5E5DF] hover:text-[#171717] text-[#5C5C57] rounded-md"
+                      >
+                        فقط مشاهده
+                      </button>
+                    </div>
                   )}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -990,52 +1124,97 @@ export const UsersAndAuditView: React.FC = () => {
                       ['canManageBackupAndYearEnd', 'بکاپ SQL و سال مالی'],
                       ['canManageUsers', 'مدیریت کاربران'],
                     ] as const
-                  ).map(([key, label]) => (
-                    <label
-                      key={key}
-                      className={`flex items-center gap-2 p-2 rounded-lg border bg-white cursor-pointer ${
-                        formRole === 'admin' ? 'opacity-70 cursor-not-allowed' : ''
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={formRole === 'admin'}
-                        checked={formRole === 'admin' ? true : Boolean(formPerms[key])}
-                        onChange={(e) =>
-                          setFormPerms((prev) => ({ ...prev, [key]: e.target.checked }))
-                        }
-                        className="accent-[#0F5C52] w-3.5 h-3.5"
-                      />
-                      <span className="text-[11px] font-medium text-[#171717]">{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Section Access */}
-              <div className="p-3.5 bg-[#FBFBF9] border border-[#EFEFEA] rounded-xl space-y-2.5">
-                <div className="font-bold text-[#171717]">بخش‌ها و منوهای مجاز برای این کاربر</div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {SECTION_LABELS.map((sec) => {
-                    const checked = formRole === 'admin' || formPerms.sections.includes(sec.key);
+                  ).map(([key, label]) => {
+                    const locked =
+                      formRole === 'admin' || (key === 'canManageUsers' && !isActorAdmin);
                     return (
                       <label
-                        key={sec.key}
+                        key={key}
                         className={`flex items-center gap-2 p-2 rounded-lg border bg-white cursor-pointer ${
-                          formRole === 'admin' ? 'opacity-70 cursor-not-allowed' : ''
+                          locked ? 'opacity-65 cursor-not-allowed' : ''
                         }`}
                       >
                         <input
                           type="checkbox"
-                          disabled={formRole === 'admin'}
-                          checked={checked}
-                          onChange={() => toggleSection(sec.key)}
+                          disabled={locked}
+                          checked={formRole === 'admin' ? true : Boolean(formPerms[key])}
+                          onChange={(e) =>
+                            setFormPerms((prev) => ({ ...prev, [key]: e.target.checked }))
+                          }
                           className="accent-[#0F5C52] w-3.5 h-3.5"
                         />
-                        <span className="text-[11px] text-[#171717]">{sec.label}</span>
+                        <span className="text-[11px] font-medium text-[#171717]">{label}</span>
                       </label>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Section Access */}
+              <div className="p-3.5 bg-[#FBFBF9] border border-[#EFEFEA] rounded-xl space-y-3">
+                <div className="font-bold text-[#171717] flex flex-wrap items-center justify-between gap-2">
+                  <span>بخش‌ها و منوهای مجاز ({formRole === 'admin' ? SECTION_LABELS.length : formPerms.sections.length}/{SECTION_LABELS.length})</span>
+                  {formRole !== 'admin' && (
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormPerms((prev) => ({
+                            ...prev,
+                            sections: SECTION_LABELS.map((s) => s.key),
+                          }))
+                        }
+                        className="px-2 py-0.5 bg-white border border-[#E5E5DF] hover:border-[#0F5C52] text-[#0F5C52] rounded-md"
+                      >
+                        انتخاب همه
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormPerms((prev) => ({
+                            ...prev,
+                            sections: ['dashboard'],
+                          }))
+                        }
+                        className="px-2 py-0.5 bg-white border border-[#E5E5DF] hover:text-[#171717] text-[#5C5C57] rounded-md"
+                      >
+                        فقط داشبورد
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  {SECTION_GROUPS.map((group) => (
+                    <div key={group.title} className="space-y-1.5">
+                      <div className="text-[10.5px] font-semibold text-[#5C5C57]">
+                        {group.title}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                        {group.items.map((sec) => {
+                          const checked =
+                            formRole === 'admin' || formPerms.sections.includes(sec.key);
+                          return (
+                            <label
+                              key={sec.key}
+                              className={`flex items-center gap-2 p-2 rounded-lg border bg-white cursor-pointer ${
+                                formRole === 'admin' ? 'opacity-70 cursor-not-allowed' : ''
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={formRole === 'admin'}
+                                checked={checked}
+                                onChange={() => toggleSection(sec.key)}
+                                className="accent-[#0F5C52] w-3.5 h-3.5"
+                              />
+                              <span className="text-[11px] text-[#171717]">{sec.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 

@@ -14,6 +14,12 @@ import { PosReturnExchangeModal } from './PosReturnExchangeModal';
 import { PosMixedCheckoutModal, PosCheckoutConfirmPayload } from './PosMixedCheckoutModal';
 import { CashRegisterClosingView } from './CashRegisterClosingView';
 import { BarcodeCameraScannerModal } from './BarcodeCameraScannerModal';
+import { ShamsiDateInput } from '../common/ShamsiDateInput';
+import {
+  TOROB_PAY_CONTACT_ID,
+  TOROB_PAY_CONTACT_NAME,
+  computeTorobPaySummary,
+} from '../../utils/torobPayUtils';
 import {
   extractScanCandidates,
   findProductByScanCode,
@@ -44,6 +50,7 @@ import {
   Receipt,
   Percent,
   X,
+  Wallet,
 } from 'lucide-react';
 
 interface PosCartItem {
@@ -58,8 +65,8 @@ interface PosCartItem {
   availableStock: number;
 }
 
-type PosSubTab = 'register' | 'today_receipts' | 'daily_closing';
-type QuickPaymentMode = 'pos' | 'cash' | 'bank' | 'mixed';
+type PosSubTab = 'register' | 'today_receipts' | 'torobpay' | 'daily_closing';
+type QuickPaymentMode = 'pos' | 'cash' | 'bank' | 'torobpay' | 'mixed';
 
 function playScanBeep(ok: boolean) {
   try {
@@ -87,10 +94,13 @@ export const PosTerminalView: React.FC = () => {
     contacts,
     bankAccounts,
     invoices,
+    financialTransactions,
+    vouchers,
     cashRegisterClosings,
     settings,
     addInvoice,
     addContact,
+    addFinancialTransaction,
   } = useAccounting();
   const { currentUser, hasPermission } = useAuth();
 
@@ -130,9 +140,17 @@ export const PosTerminalView: React.FC = () => {
   const [selectedCashId, setSelectedCashId] = useState<string>(() => cashAccounts[0]?.id || '');
   const [selectedBankId, setSelectedBankId] = useState<string>(() => bankTransferAccounts[0]?.id || '');
 
+  // Torob Pay settlement form state
+  const [torobSettleAmount, setTorobSettleAmount] = useState<string>('');
+  const [torobSettleBankId, setTorobSettleBankId] = useState<string>(() => bankTransferAccounts[0]?.id || '');
+  const [torobSettleDate, setTorobSettleDate] = useState<string>(() => getCurrentShamsiDate());
+  const [torobSettleTracking, setTorobSettleTracking] = useState<string>('');
+  const [torobSettleNote, setTorobSettleNote] = useState<string>('');
+  const [torobFeedback, setTorobFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   // Modals & notifications
   const [checkoutPopupChannel, setCheckoutPopupChannel] = useState<
-    'pos' | 'cash' | 'bank' | 'mixed' | null
+    'pos' | 'cash' | 'bank' | 'torobpay' | 'mixed' | null
   >(null);
   const [printReceiptInvoice, setPrintReceiptInvoice] = useState<Invoice | null>(null);
   const [autoPrintCurrentReceipt, setAutoPrintCurrentReceipt] = useState<boolean>(false);
@@ -154,7 +172,8 @@ export const PosTerminalView: React.FC = () => {
     if (!selectedPosId && posAccounts[0]?.id) setSelectedPosId(posAccounts[0].id);
     if (!selectedCashId && cashAccounts[0]?.id) setSelectedCashId(cashAccounts[0].id);
     if (!selectedBankId && bankTransferAccounts[0]?.id) setSelectedBankId(bankTransferAccounts[0].id);
-  }, [posAccounts, cashAccounts, bankTransferAccounts, selectedPosId, selectedCashId, selectedBankId]);
+    if (!torobSettleBankId && bankTransferAccounts[0]?.id) setTorobSettleBankId(bankTransferAccounts[0].id);
+  }, [posAccounts, cashAccounts, bankTransferAccounts, selectedPosId, selectedCashId, selectedBankId, torobSettleBankId]);
 
   const showScanToast = useCallback((type: 'ok' | 'warn' | 'err', text: string) => {
     setScanNotice({ type, text });
@@ -293,7 +312,7 @@ export const PosTerminalView: React.FC = () => {
   const mixedCreditRemainder = Math.max(0, grandTotal - mixedPaidTotal);
 
   const openCheckoutPopup = useCallback(
-    (channel: 'pos' | 'cash' | 'bank' | 'mixed' = 'mixed') => {
+    (channel: 'pos' | 'cash' | 'bank' | 'torobpay' | 'mixed' = 'mixed') => {
       if (cart.length === 0) {
         showScanToast('err', 'سبد فروش خالی است. ابتدا بارکد یا نام لباس را وارد کنید.');
         scanInputRef.current?.focus();
@@ -349,7 +368,7 @@ export const PosTerminalView: React.FC = () => {
         paidAmount: payload.paidAmount,
         paymentMethod: payload.paymentMethodLabel,
         status:
-          payload.settlement.creditAmount > 0
+          payload.settlement.creditAmount > 0 || (payload.settlement.torobPayAmount || 0) > 0
             ? payload.paidAmount > 0
               ? 'partial'
               : 'unpaid'
@@ -489,6 +508,60 @@ export const PosTerminalView: React.FC = () => {
     [cashRegisterClosings]
   );
 
+  const torobPaySummary = useMemo(
+    () =>
+      computeTorobPaySummary({
+        invoices,
+        financialTransactions,
+        vouchers,
+      }),
+    [invoices, financialTransactions, vouchers]
+  );
+
+  const handleSettleTorobPay = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = parseNumberFromInput(torobSettleAmount);
+    if (amount <= 0) {
+      setTorobFeedback({ type: 'err', text: 'مبلغ واریزی از ترب‌پی را وارد کنید.' });
+      return;
+    }
+    const targetBank = bankTransferAccounts.find((b) => b.id === torobSettleBankId);
+    if (!targetBank) {
+      setTorobFeedback({
+        type: 'err',
+        text: 'لطفاً حساب بانکی مقصد را انتخاب کنید (در صورت نبود حساب، ابتدا در بانک‌ها و صندوق‌ها تعریف نمایید).',
+      });
+      return;
+    }
+
+    addFinancialTransaction({
+      type: 'receipt',
+      date: torobSettleDate || getCurrentShamsiDate(),
+      amount,
+      title: 'تسویه حساب ترب‌پی',
+      description:
+        torobSettleNote.trim() ||
+        `دریافت واریزی تسویه فروش‌های اعتباری از ترب‌پی${
+          torobSettleTracking.trim() ? ` (کد پیگیری: ${torobSettleTracking.trim()})` : ''
+        }`,
+      contactId: TOROB_PAY_CONTACT_ID,
+      contactName: TOROB_PAY_CONTACT_NAME,
+      destinationAccountId: targetBank.id,
+      destinationAccountTitle: targetBank.title,
+      paymentMethod: 'bank',
+      trackingNumber: torobSettleTracking.trim() || undefined,
+    });
+
+    setTorobSettleAmount('');
+    setTorobSettleTracking('');
+    setTorobSettleNote('');
+    setTorobFeedback({
+      type: 'ok',
+      text: `دریافت ${formatCurrency(amount, settings.currency)} از ترب‌پی به حساب «${targetBank.title}» ثبت شد و از بدهی ترب‌پی کسر گردید.`,
+    });
+    window.setTimeout(() => setTorobFeedback(null), 5000);
+  };
+
   const canEditPrice = currentUser?.role === 'admin' || hasPermission('canEdit');
 
   return (
@@ -535,6 +608,24 @@ export const PosTerminalView: React.FC = () => {
               <span className="text-[10.5px] text-[#8A8A82] tabular-nums">
                 ({toPersianDigits(todayInvoices.length)})
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('torobpay')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap ${
+                activeSubTab === 'torobpay'
+                  ? 'bg-white text-[#171717] shadow-2xs ring-1 ring-black/5'
+                  : 'text-[#5C5C57] hover:text-[#171717]'
+              }`}
+            >
+              <Wallet className={`w-3.5 h-3.5 ${activeSubTab === 'torobpay' ? 'text-[#6D28D9]' : 'text-[#8A8A82]'}`} />
+              <span>ترب‌پی</span>
+              {torobPaySummary.balance > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-[#F5F3FF] text-[#6D28D9] text-[10px] font-bold tabular-nums">
+                  {formatCurrency(torobPaySummary.balance, '')}
+                </span>
+              )}
             </button>
 
             <button
@@ -1004,12 +1095,12 @@ export const PosTerminalView: React.FC = () => {
 
             {/* Quick Checkout Triggers (Open Mixed Payment & Discount Popup) */}
             <div className="space-y-2">
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   disabled={cart.length === 0}
                   onClick={() => openCheckoutPopup('pos')}
-                  className="py-2 px-2 rounded-xl border border-[#D4D4CC] bg-white hover:border-[#0F5C52] hover:bg-[#ECF5F3]/50 disabled:opacity-40 text-[11px] font-bold text-[#171717] flex items-center justify-center gap-1 transition whitespace-nowrap"
+                  className="py-2.5 px-2 rounded-xl border border-[#D4D4CC] bg-white hover:border-[#0F5C52] hover:bg-[#ECF5F3]/50 disabled:opacity-40 text-[11.5px] font-bold text-[#171717] flex items-center justify-center gap-1.5 transition whitespace-nowrap"
                 >
                   <CreditCard className="w-3.5 h-3.5 text-[#0F5C52]" />
                   <span>کارتخوان</span>
@@ -1018,7 +1109,7 @@ export const PosTerminalView: React.FC = () => {
                   type="button"
                   disabled={cart.length === 0}
                   onClick={() => openCheckoutPopup('cash')}
-                  className="py-2 px-2 rounded-xl border border-[#D4D4CC] bg-white hover:border-[#B45309] hover:bg-amber-50/70 disabled:opacity-40 text-[11px] font-bold text-[#171717] flex items-center justify-center gap-1 transition whitespace-nowrap"
+                  className="py-2.5 px-2 rounded-xl border border-[#D4D4CC] bg-white hover:border-[#B45309] hover:bg-amber-50/70 disabled:opacity-40 text-[11.5px] font-bold text-[#171717] flex items-center justify-center gap-1.5 transition whitespace-nowrap"
                 >
                   <Banknote className="w-3.5 h-3.5 text-[#B45309]" />
                   <span>نقدی</span>
@@ -1026,16 +1117,25 @@ export const PosTerminalView: React.FC = () => {
                 <button
                   type="button"
                   disabled={cart.length === 0}
-                  onClick={() => openCheckoutPopup('mixed')}
-                  className="py-2 px-2 rounded-xl border border-[#D4D4CC] bg-white hover:border-[#0F5C52] hover:bg-[#ECF5F3]/50 disabled:opacity-40 text-[11px] font-bold text-[#171717] flex items-center justify-center gap-1 transition whitespace-nowrap"
+                  onClick={() => openCheckoutPopup('bank')}
+                  className="py-2.5 px-2 rounded-xl border border-[#D4D4CC] bg-white hover:border-[#1D4ED8] hover:bg-[#EFF6FF] disabled:opacity-40 text-[11.5px] font-bold text-[#171717] flex items-center justify-center gap-1.5 transition whitespace-nowrap"
                 >
-                  <Split className="w-3.5 h-3.5 text-[#0F5C52]" />
-                  <span>ترکیبی</span>
+                  <Landmark className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  <span>کارت‌به‌کارت</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={cart.length === 0}
+                  onClick={() => openCheckoutPopup('torobpay')}
+                  className="py-2.5 px-2 rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] hover:border-[#6D28D9] hover:bg-[#F3E8FF] disabled:opacity-40 text-[11.5px] font-bold text-[#5B21B6] flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <Wallet className="w-3.5 h-3.5 text-[#6D28D9]" />
+                  <span>ترب‌پی</span>
                 </button>
               </div>
 
               <div className="text-[11px] text-[#8A8A82] leading-snug">
-                پس از کلیک روی دکمه تسویه، پنجره دریافت ترکیبی (نقدی + {toPersianDigits(posAccounts.length)} کارتخوان تعریف‌شده) و تخفیف مبلغی/درصدی باز می‌شود و بلافاصله فیش پرینت می‌گیرد.
+                امکان دریافت ترکیبی (کارتخوان، نقدی، کارت‌به‌کارت و ترب‌پی) همراه با تخفیف در پنجره تسویه وجود دارد.
               </div>
             </div>
 
@@ -1155,7 +1255,281 @@ export const PosTerminalView: React.FC = () => {
         </div>
       )}
 
-      {/* SUB-TAB 3: DAILY CASH REGISTER CLOSING & MANAGER APPROVAL */}
+      {/* SUB-TAB 3: TOROB PAY RECEIVABLE LEDGER & SETTLEMENT */}
+      {activeSubTab === 'torobpay' && (
+        <div className="space-y-4">
+          {torobFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                torobFeedback.type === 'ok'
+                  ? 'bg-[#ECF5F3] border-[#C6E2DC] text-[#0F5C52]'
+                  : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+              }`}
+            >
+              {torobFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{torobFeedback.text}</span>
+            </div>
+          )}
+
+          {/* KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+            <div className="bg-white border border-[#E5E5DF] rounded-xl p-4">
+              <div className="text-xs text-[#5C5C57]">خالص فروش از طریق ترب‌پی</div>
+              <div className="text-xl font-extrabold text-[#171717] mt-1">
+                {formatCurrency(torobPaySummary.netSales, settings.currency)}
+              </div>
+              <div className="text-[11px] text-[#8A8A82] mt-1">
+                {toPersianDigits(torobPaySummary.torobInvoices.length)} فیش
+                {torobPaySummary.totalReturns > 0
+                  ? ` (منهای ${formatCurrency(torobPaySummary.totalReturns, settings.currency)} مرجوعی)`
+                  : ''}
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E5E5DF] rounded-xl p-4">
+              <div className="text-xs text-[#5C5C57]">جمع واریز و تسویه‌شده توسط ترب‌پی</div>
+              <div className="text-xl font-extrabold text-[#0F5C52] mt-1">
+                {formatCurrency(torobPaySummary.totalSettled, settings.currency)}
+              </div>
+              <div className="text-[11px] text-[#8A8A82] mt-1">
+                {toPersianDigits(torobPaySummary.torobReceipts.length)} واریزی ثبت‌شده
+              </div>
+            </div>
+
+            <div className="bg-[#F5F3FF] border border-[#DDD6FE] rounded-xl p-4">
+              <div className="text-xs font-bold text-[#5B21B6]">مانده بدهی ترب‌پی به فروشگاه</div>
+              <div className="text-2xl font-extrabold text-[#6D28D9] mt-1">
+                {formatCurrency(torobPaySummary.balance, settings.currency)}
+              </div>
+              <div className="text-[11px] text-[#6D28D9]/80 mt-1">
+                {torobPaySummary.balance > 0
+                  ? 'ثبت‌شده در سرفصل سایر حساب‌های دریافتنی (۱۰۳۰۲)'
+                  : 'تسویه کامل — ترب‌پی بدهی ندارد'}
+              </div>
+            </div>
+          </div>
+
+          {/* Settlement Form */}
+          <form
+            onSubmit={handleSettleTorobPay}
+            className="bg-white border border-[#E5E5DF] rounded-xl p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#171717] flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-[#6D28D9]" />
+                  <span>ثبت واریزی / تسویه از ترب‌پی</span>
+                </h2>
+                <p className="text-[11px] text-[#8A8A82] mt-0.5">
+                  هر زمان ترب‌پی مبالغ را به حساب بانکی شما واریز کرد، اینجا ثبت کنید تا مانده بدهی به‌صورت خودکار به‌روز شود.
+                </p>
+              </div>
+              {torobPaySummary.balance > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTorobSettleAmount(formatNumberWithCommas(torobPaySummary.balance))}
+                  className="px-3 py-1.5 rounded-lg bg-[#F5F3FF] hover:bg-[#EDE9FE] border border-[#DDD6FE] text-[#6D28D9] text-xs font-bold whitespace-nowrap"
+                >
+                  پر کردن کل مانده ({formatCurrency(torobPaySummary.balance, '')})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="ledger-label">مبلغ واریزی ({settings.currency})</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={torobSettleAmount}
+                  onChange={(e) =>
+                    setTorobSettleAmount(formatNumberWithCommas(parseNumberFromInput(e.target.value)))
+                  }
+                  placeholder="۰"
+                  className="ledger-input font-mono font-bold text-left text-xs tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="ledger-label">حساب بانکی مقصد</label>
+                <select
+                  value={torobSettleBankId}
+                  onChange={(e) => setTorobSettleBankId(e.target.value)}
+                  className="ledger-input text-xs"
+                >
+                  {bankTransferAccounts.length === 0 ? (
+                    <option value="">حساب بانکی تعریف نشده</option>
+                  ) : (
+                    bankTransferAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.title}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="ledger-label">تاریخ واریز</label>
+                <ShamsiDateInput value={torobSettleDate} onChange={setTorobSettleDate} />
+              </div>
+
+              <div>
+                <label className="ledger-label">کد پیگیری (اختیاری)</label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={torobSettleTracking}
+                  onChange={(e) => setTorobSettleTracking(e.target.value)}
+                  placeholder="شناسه شبا / پایا / ترب‌پی"
+                  className="ledger-input font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="text"
+                value={torobSettleNote}
+                onChange={(e) => setTorobSettleNote(e.target.value)}
+                placeholder="توضیحات اختیاری (مثلاً تسویه هفتگی ترب‌پی)"
+                className="ledger-input flex-1 text-xs"
+              />
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-[#0F5C52] hover:bg-[#0B463E] text-white text-xs font-bold whitespace-nowrap transition"
+              >
+                ثبت دریافت از ترب‌پی
+              </button>
+            </div>
+          </form>
+
+          {/* Tables: Torob Pay Invoices + Settlement Receipts */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-7 bg-white border border-[#E5E5DF] rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#EFEFEA] flex items-center justify-between">
+                <h3 className="text-xs font-bold text-[#171717]">
+                  فیش‌های فروش با ترب‌پی ({toPersianDigits(torobPaySummary.torobInvoices.length)})
+                </h3>
+              </div>
+              {torobPaySummary.torobInvoices.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#8A8A82]">
+                  هنوز فیشی با روش پرداخت ترب‌پی ثبت نشده است.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-[#F7F7F5] text-[#5C5C57] border-b border-[#E5E5DF]">
+                      <tr>
+                        <th className="py-2 px-3 text-right font-semibold">فیش</th>
+                        <th className="py-2 px-3 text-right font-semibold">تاریخ</th>
+                        <th className="py-2 px-3 text-right font-semibold">مشتری</th>
+                        <th className="py-2 px-3 text-right font-semibold">کد پیگیری</th>
+                        <th className="py-2 px-3 text-left font-semibold">مبلغ ترب‌پی</th>
+                        <th className="py-2 px-3 text-center font-semibold">چاپ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFEFEA] tabular-nums">
+                      {torobPaySummary.torobInvoices.map((inv) => {
+                        const isReturn = inv.type === 'sales_return';
+                        return (
+                          <tr key={inv.id} className="hover:bg-[#FBFBF9]">
+                            <td className="py-2 px-3 font-bold">
+                              #{toPersianDigits(inv.invoiceNumber)}
+                              {isReturn && (
+                                <span className="mr-1 text-[10px] text-[#B91C1C]">(مرجوعی)</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-[#5C5C57] font-mono">{inv.date}</td>
+                            <td className="py-2 px-3 text-[#5C5C57] truncate max-w-[140px]">
+                              {inv.contactName}
+                            </td>
+                            <td className="py-2 px-3 font-mono text-[11px] text-[#6D28D9]" dir="ltr">
+                              {inv.settlement.torobPayTrackingCode || '—'}
+                            </td>
+                            <td
+                              className={`py-2 px-3 text-left font-bold whitespace-nowrap ${
+                                isReturn ? 'text-[#B91C1C]' : 'text-[#6D28D9]'
+                              }`}
+                            >
+                              {isReturn ? '-' : ''}
+                              {formatCurrency(inv.settlement.torobPayAmount || 0, settings.currency)}
+                            </td>
+                            <td className="py-2 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setPrintReceiptInvoice(inv)}
+                                className="p-1.5 rounded-lg border border-[#D4D4CC] bg-white hover:bg-[#F2F2EE]"
+                                title="چاپ فیش ۸۰mm"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 bg-white border border-[#E5E5DF] rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#EFEFEA] flex items-center justify-between">
+                <h3 className="text-xs font-bold text-[#171717]">
+                  سوابق واریزی ترب‌پی ({toPersianDigits(torobPaySummary.torobReceipts.length)})
+                </h3>
+              </div>
+              {torobPaySummary.torobReceipts.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#8A8A82]">
+                  هنوز تسویه واریزی از ترب‌پی ثبت نشده است.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-[#F7F7F5] text-[#5C5C57] border-b border-[#E5E5DF]">
+                      <tr>
+                        <th className="py-2 px-3 text-right font-semibold">رسید</th>
+                        <th className="py-2 px-3 text-right font-semibold">تاریخ</th>
+                        <th className="py-2 px-3 text-right font-semibold">حساب بانکی</th>
+                        <th className="py-2 px-3 text-left font-semibold">مبلغ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFEFEA] tabular-nums">
+                      {torobPaySummary.torobReceipts.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-[#FBFBF9]">
+                          <td className="py-2 px-3 font-bold">
+                            #{toPersianDigits(tx.transactionNumber)}
+                          </td>
+                          <td className="py-2 px-3 text-[#5C5C57] font-mono">{tx.date}</td>
+                          <td className="py-2 px-3 text-[#5C5C57]">
+                            <div>{tx.destinationAccountTitle || 'بانک'}</div>
+                            {tx.trackingNumber && (
+                              <div className="text-[10px] font-mono text-[#8A8A82]" dir="ltr">
+                                {tx.trackingNumber}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 text-left font-bold text-[#0F5C52] whitespace-nowrap">
+                            {formatCurrency(tx.amount, settings.currency)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB 4: DAILY CASH REGISTER CLOSING & MANAGER APPROVAL */}
       {activeSubTab === 'daily_closing' && <CashRegisterClosingView />}
 
       {/* Modals */}

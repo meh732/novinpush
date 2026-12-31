@@ -231,7 +231,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
                       ? 'text-[#B91C1C]'
                       : 'text-[#5C5C57]';
 
-                  const isFullyPaid = inv.settlement.creditAmount === 0;
+                  const torobPayAmount = Number(inv.settlement.torobPayAmount) || 0;
+                  const isFullyPaid = inv.settlement.creditAmount === 0 && torobPayAmount === 0;
                   const purchaseTagQueue: TagPrintQueueItem[] =
                     inv.type === 'purchase'
                       ? inv.items
@@ -265,10 +266,20 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
                             تسویه کامل
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#B45309] tabular-nums">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]" />
-                            نسیه ({formatCurrency(inv.settlement.creditAmount, settings.currency)})
-                          </span>
+                          <div className="flex flex-col gap-0.5 tabular-nums">
+                            {torobPayAmount > 0 && (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6D28D9]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#6D28D9]" />
+                                ترب‌پی ({formatCurrency(torobPayAmount, settings.currency)})
+                              </span>
+                            )}
+                            {inv.settlement.creditAmount > 0 && (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#B45309]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]" />
+                                نسیه ({formatCurrency(inv.settlement.creditAmount, settings.currency)})
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 px-4 text-center font-mono text-[11px] text-[#5C5C57] tabular-nums">

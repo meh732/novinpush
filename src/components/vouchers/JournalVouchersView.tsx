@@ -21,6 +21,7 @@ export const JournalVouchersView: React.FC = () => {
   const [selectedVoucherForPrint, setSelectedVoucherForPrint] = useState<JournalVoucher | null>(null);
   const [selectedVoucherForEdit, setSelectedVoucherForEdit] = useState<JournalVoucher | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const filteredVouchers = vouchers.filter((v) => {
     const matchType =
@@ -42,10 +43,9 @@ export const JournalVouchersView: React.FC = () => {
     0
   );
 
-  const handleDelete = (id: string, num: number) => {
-    if (window.confirm(`آیا از حذف سند حسابداری شماره ${num} اطمینان دارید؟`)) {
-      deleteVoucher(id);
-    }
+  const handleDelete = (id: string) => {
+    deleteVoucher(id);
+    setConfirmDeleteId(null);
   };
 
   return (
@@ -201,32 +201,51 @@ export const JournalVouchersView: React.FC = () => {
                         )}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => setSelectedVoucherForPrint(vch)}
-                            title="چاپ سند دوبل"
-                            className="p-1.5 text-[#5C5C57] hover:text-[#0F5C52] hover:bg-[#ECF5F3] rounded-lg transition"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setSelectedVoucherForEdit(vch);
-                              setShowCreateModal(true);
-                            }}
-                            title="ویرایش سند"
-                            className="p-1.5 text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE] rounded-lg transition"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(vch.id, vch.voucherNumber)}
-                            title="حذف سند"
-                            className="p-1.5 text-[#5C5C57] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {confirmDeleteId === vch.id ? (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(vch.id)}
+                              className="px-2 py-1 bg-[#B91C1C] text-white rounded-md text-[10px] font-bold"
+                            >
+                              حذف
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 bg-[#EFEFEA] text-[#171717] rounded-md text-[10px] font-semibold"
+                            >
+                              لغو
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => setSelectedVoucherForPrint(vch)}
+                              title="چاپ سند دوبل"
+                              className="p-1.5 text-[#5C5C57] hover:text-[#0F5C52] hover:bg-[#ECF5F3] rounded-lg transition"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setSelectedVoucherForEdit(vch);
+                                setShowCreateModal(true);
+                              }}
+                              title="ویرایش سند"
+                              className="p-1.5 text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE] rounded-lg transition"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => setConfirmDeleteId(vch.id)}
+                              title="حذف سند"
+                              className="p-1.5 text-[#5C5C57] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

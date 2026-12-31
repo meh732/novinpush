@@ -57,6 +57,12 @@ import {
   updateAppBadgeCount,
 } from '../utils/notificationService';
 import {
+  TOROB_PAY_ACCOUNT_CODE,
+  TOROB_PAY_ACCOUNT_TITLE,
+  TOROB_PAY_CONTACT_ID,
+  TOROB_PAY_CONTACT_NAME,
+} from '../utils/torobPayUtils';
+import {
   defaultCompanySettings,
   defaultChartOfAccounts,
   defaultContacts,
@@ -417,8 +423,17 @@ interface AccountingContextType {
     items: (Omit<FabricLabel, 'id' | 'qrCode' | 'createdAt' | 'status'> & { qrCode?: string })[],
     syncProductStock?: boolean
   ) => { created: FabricLabel[]; rejected: { qrCode: string; reason: string }[] };
-  updateFabricLabel: (id: string, lbl: Partial<FabricLabel>) => { success: boolean; message?: string };
-  deleteFabricLabel: (id: string, syncProductStock?: boolean) => boolean;
+  updateFabricLabel: (
+    id: string,
+    lbl: Partial<FabricLabel>,
+    options?: { allowLocked?: boolean }
+  ) => { success: boolean; message?: string };
+  deleteFabricLabel: (id: string, syncProductStock?: boolean, force?: boolean) => boolean;
+  updateConsumedBarcode: (
+    id: string,
+    updates: Partial<ConsumedBarcodeRecord>
+  ) => { success: boolean; message?: string };
+  deleteConsumedBarcode: (id: string) => boolean;
   transferFabricLabelsWarehouse: (labelIds: string[], targetWarehouseId: string, notes?: string) => number;
 
   // Daily Cash Register Closings & Manager Approval (بستن صندوق روزانه فروشندگان و تایید مدیر)
@@ -438,6 +453,7 @@ interface AccountingContextType {
     expectedCash: number;
     expectedPos: number;
     expectedBankTransfer: number;
+    expectedTorobPay?: number;
     expectedCredit: number;
     invoiceIds: string[];
     countedCash: number;
@@ -516,6 +532,11 @@ interface AccountingContextType {
     notes?: string;
     operatorName?: string;
   }) => { success: boolean; message?: string; transfer?: WarehouseTransfer };
+  updateWarehouseTransfer: (
+    id: string,
+    updates: Partial<Pick<WarehouseTransfer, 'date' | 'driverName' | 'notes'>>
+  ) => boolean;
+  deleteWarehouseTransfer: (id: string) => boolean;
 
   // Dispatch Orders (حواله خروج کارفرما -> بیجک بدون فی -> اسکن QR انبار -> فاکتور نهایی و ارسال به مشتری)
   dispatchOrders: DispatchOrder[];
@@ -2413,6 +2434,22 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       });
 
+      if ((inv.settlement.torobPayAmount || 0) > 0) {
+        items.push({
+          id: `vi-${Date.now()}-${Math.random()}`,
+          accountCode: TOROB_PAY_ACCOUNT_CODE,
+          accountTitle: TOROB_PAY_ACCOUNT_TITLE,
+          tafsiliId: TOROB_PAY_CONTACT_ID,
+          contactId: TOROB_PAY_CONTACT_ID,
+          tafsiliTitle: TOROB_PAY_CONTACT_NAME,
+          description: `مطالبه از ترب‌پی بابت فاکتور فروش شماره ${inv.invoiceNumber}${
+            inv.settlement.torobPayTrackingCode ? ' (پیگیری: ' + inv.settlement.torobPayTrackingCode + ')' : ''
+          }`,
+          debit: Number(inv.settlement.torobPayAmount) || 0,
+          credit: 0,
+        });
+      }
+
       if (inv.settlement.creditAmount > 0) {
         items.push({
           id: `vi-${Date.now()}-${Math.random()}`,
@@ -2674,10 +2711,24 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           });
         }
       });
+      if ((inv.settlement.torobPayAmount || 0) > 0) {
+        items.push({
+          id: `vi-${Date.now()}-${Math.random()}`,
+          accountCode: TOROB_PAY_ACCOUNT_CODE,
+          accountTitle: TOROB_PAY_ACCOUNT_TITLE,
+          tafsiliId: TOROB_PAY_CONTACT_ID,
+          contactId: TOROB_PAY_CONTACT_ID,
+          tafsiliTitle: TOROB_PAY_CONTACT_NAME,
+          description: `کاهش بدهی ترب‌پی بابت برگشت از فروش ${inv.invoiceNumber}`,
+          debit: 0,
+          credit: Number(inv.settlement.torobPayAmount) || 0,
+        });
+      }
       const paidOnReturn =
         inv.settlement.cashPayments.reduce((s, c) => s + (c.amount || 0), 0) +
         inv.settlement.bankPayments.reduce((s, b) => s + (b.amount || 0), 0) +
         (inv.settlement.chequePayments || []).reduce((s, ch) => s + (ch.amount || 0), 0) +
+        (Number(inv.settlement.torobPayAmount) || 0) +
         (inv.settlement?.discountAmount || 0);
       const remainingCreditCustomer = Math.max(0, inv.grandTotal - paidOnReturn);
       if (remainingCreditCustomer > 0) {
@@ -4655,9 +4706,21 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // دریافت وجه: بدهکار صندوق/بانک مقصد | بستانکار طرف‌حساب (تفکیک مشتری ۱۰۳۰۱ / تامین‌کننده ۳۰۱۰۱)
         const destAccountCode = createdTx.paymentMethod === 'cash' ? '10101' : createdTx.paymentMethod === 'pos' ? '10104' : '10102';
         const destAccountTitle = createdTx.paymentMethod === 'cash' ? 'صندوق‌ها' : createdTx.paymentMethod === 'pos' ? 'دستگاه‌های کارتخوان (POS)' : 'حساب‌های بانکی ریالی';
+        const isTorobSettlement =
+          createdTx.contactId === TOROB_PAY_CONTACT_ID ||
+          (createdTx.contactName || '').includes('ترب‌پی') ||
+          (createdTx.contactName || '').includes('ترب پی');
         const partyContact = createdTx.contactId ? contacts.find((c) => c.id === createdTx.contactId) : undefined;
-        const partyCode = partyContact?.type === 'supplier' ? '30101' : '10301';
-        const partyTitle = partyCode === '30101' ? 'حساب‌های پرداختنی تجاری (تامین‌کنندگان)' : 'حساب‌های دریافتنی تجاری (مشتریان)';
+        const partyCode = isTorobSettlement
+          ? TOROB_PAY_ACCOUNT_CODE
+          : partyContact?.type === 'supplier'
+          ? '30101'
+          : '10301';
+        const partyTitle = isTorobSettlement
+          ? TOROB_PAY_ACCOUNT_TITLE
+          : partyCode === '30101'
+          ? 'حساب‌های پرداختنی تجاری (تامین‌کنندگان)'
+          : 'حساب‌های دریافتنی تجاری (مشتریان)';
 
         const autoVch: JournalVoucher = {
           id: `vch-tx-rec-${Date.now()}`,
@@ -5045,6 +5108,7 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     expectedCash: number;
     expectedPos: number;
     expectedBankTransfer: number;
+    expectedTorobPay?: number;
     expectedCredit: number;
     invoiceIds: string[];
     countedCash: number;
@@ -5076,6 +5140,7 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       expectedCash: input.expectedCash,
       expectedPos: input.expectedPos,
       expectedBankTransfer: input.expectedBankTransfer,
+      expectedTorobPay: Number(input.expectedTorobPay) || 0,
       expectedCredit: input.expectedCredit,
       invoiceIds: input.invoiceIds,
       countedCash: Number(input.countedCash) || 0,
@@ -6363,13 +6428,17 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const updateFabricLabel = (
     id: string,
-    lbl: Partial<FabricLabel>
+    lbl: Partial<FabricLabel>,
+    options?: { allowLocked?: boolean }
   ): { success: boolean; message?: string } => {
     const oldLbl = fabricLabels.find((l) => l.id === id);
     if (!oldLbl) return { success: false, message: 'لیبل مورد نظر یافت نشد.' };
 
-    // Single-use sold or written-off barcodes are permanently locked and cannot be reverted to in_stock or altered
-    if (oldLbl.status === 'dispatched' || (oldLbl.status === 'adjusted_out' && lbl.status === 'in_stock')) {
+    // Single-use sold or written-off barcodes stay locked unless explicitly overridden from the manager edit dialog
+    if (
+      !options?.allowLocked &&
+      (oldLbl.status === 'dispatched' || (oldLbl.status === 'adjusted_out' && lbl.status === 'in_stock'))
+    ) {
       return {
         success: false,
         message:
@@ -6434,11 +6503,11 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return { success: true };
   };
 
-  const deleteFabricLabel = (id: string, syncProductStock = true): boolean => {
+  const deleteFabricLabel = (id: string, syncProductStock = true, force = false): boolean => {
     const lbl = fabricLabels.find((l) => l.id === id);
     if (!lbl) return false;
-    // Protect reserved and sold single-use barcodes from deletion
-    if (lbl.status === 'reserved' || lbl.status === 'dispatched') return false;
+    // Protect reserved and sold single-use barcodes unless explicitly force-deleted by the user
+    if (!force && (lbl.status === 'reserved' || lbl.status === 'dispatched')) return false;
 
     setFabricLabels((prev) => prev.filter((l) => l.id !== id));
     if (syncProductStock && lbl.status === 'in_stock') {
@@ -6450,6 +6519,89 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         )
       );
     }
+    return true;
+  };
+
+  const updateConsumedBarcode = (
+    id: string,
+    updates: Partial<ConsumedBarcodeRecord>
+  ): { success: boolean; message?: string } => {
+    const existing = consumedBarcodes.find((c) => c.id === id);
+    if (!existing) return { success: false, message: 'لیبل قدیمی مورد نظر یافت نشد.' };
+    const nextQr = updates.qrCode !== undefined ? updates.qrCode.trim() : existing.qrCode;
+    if (!nextQr) return { success: false, message: 'کد بارکد / QR نمی‌تواند خالی باشد.' };
+    const nextNormalized = normalizeBarcode(nextQr);
+    if (
+      nextNormalized !== existing.normalizedCode &&
+      consumedBarcodes.some((c) => c.id !== id && c.normalizedCode === nextNormalized)
+    ) {
+      return { success: false, message: `کد «${nextQr}» قبلاً در لیست لیبل‌های قدیمی ثبت شده است.` };
+    }
+    setConsumedBarcodes((prev) => {
+      const next = prev.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              ...updates,
+              qrCode: nextQr,
+              normalizedCode: nextNormalized,
+            }
+          : c
+      );
+      persistWarehouseOps(warehouseReceipts, warehouseTransfers, next, true);
+      return next;
+    });
+    return { success: true };
+  };
+
+  const deleteConsumedBarcode = (id: string): boolean => {
+    const exists = consumedBarcodes.some((c) => c.id === id);
+    if (!exists) return false;
+    setConsumedBarcodes((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      persistWarehouseOps(warehouseReceipts, warehouseTransfers, next, true);
+      return next;
+    });
+    return true;
+  };
+
+  const updateWarehouseTransfer = (
+    id: string,
+    updates: Partial<Pick<WarehouseTransfer, 'date' | 'driverName' | 'notes'>>
+  ): boolean => {
+    const exists = warehouseTransfers.some((t) => t.id === id);
+    if (!exists) return false;
+    setWarehouseTransfers((prev) => {
+      const next = prev.map((t) => (t.id === id ? { ...t, ...updates } : t));
+      persistWarehouseOps(warehouseReceipts, next, consumedBarcodes, true);
+      return next;
+    });
+    return true;
+  };
+
+  const deleteWarehouseTransfer = (id: string): boolean => {
+    const target = warehouseTransfers.find((t) => t.id === id);
+    if (!target) return false;
+    // Revert any labels moved by this transfer back to the source warehouse
+    const labelIdsToRevert = new Set<string>();
+    (target.items || []).forEach((it) => {
+      (it.labelIds || []).forEach((lid) => labelIdsToRevert.add(lid));
+    });
+    if (labelIdsToRevert.size > 0 && target.fromWarehouseId) {
+      const fromPath = getWarehouseFullPath(target.fromWarehouseId, warehouses) || target.fromWarehousePath;
+      setFabricLabels((prev) =>
+        prev.map((lbl) =>
+          labelIdsToRevert.has(lbl.id)
+            ? { ...lbl, warehouseId: target.fromWarehouseId, warehousePath: fromPath }
+            : lbl
+        )
+      );
+    }
+    setWarehouseTransfers((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      persistWarehouseOps(warehouseReceipts, next, consumedBarcodes, true);
+      return next;
+    });
     return true;
   };
 
@@ -8158,6 +8310,8 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         addFabricLabelsBatchValidated,
         updateFabricLabel,
         deleteFabricLabel,
+        updateConsumedBarcode,
+        deleteConsumedBarcode,
         transferFabricLabelsWarehouse,
         cashRegisterClosings,
         submitCashRegisterClosing,
@@ -8173,6 +8327,8 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updateWarehouseReceiptMeta,
         deleteWarehouseReceipt,
         createWarehouseTransfer,
+        updateWarehouseTransfer,
+        deleteWarehouseTransfer,
         dispatchOrders,
         createDispatchOrder,
         updateDispatchOrder,

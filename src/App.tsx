@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AccountingProvider, useAccounting } from './context/AccountingContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Header } from './components/layout/Header';
-import { Sidebar, NavTab, navTabToSectionKey, SIDEBAR_NAV_ORDER } from './components/layout/Sidebar';
+import { Sidebar, NavTab, navTabToSectionKey, SIDEBAR_NAV_ORDER, NAV_TAB_LABELS } from './components/layout/Sidebar';
 import { StatusBar } from './components/layout/StatusBar';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { InvoicesView } from './components/invoices/InvoicesView';
@@ -140,7 +140,7 @@ const AccountingApp: React.FC = () => {
     updateSettings,
     financialYears,
   } = useAccounting();
-  const { currentUser, isLoading: isAuthLoading, requiresLogin, canAccessSection, hasPermission } = useAuth();
+  const { currentUser, isLoading: isAuthLoading, requiresLogin, hasUsers, canAccessSection, hasPermission } = useAuth();
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     try {
@@ -175,10 +175,13 @@ const AccountingApp: React.FC = () => {
   const canAccessNavTab = useCallback(
     (tab: NavTab) => {
       if (tab === 'chat') return true;
-      if (tab === 'pos') return canAccessSection('pos') || canAccessSection('invoices');
+      if (tab === 'pos') return canAccessSection('pos');
+      if (tab === 'settings') {
+        return canAccessSection('settings') || hasPermission('canManageUsers') || !hasUsers;
+      }
       return canAccessSection(navTabToSectionKey(tab));
     },
-    [canAccessSection]
+    [canAccessSection, hasPermission, hasUsers]
   );
 
   // Quick action modals
@@ -716,42 +719,67 @@ const AccountingApp: React.FC = () => {
 
         <main className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-2 sm:px-2.5 sm:py-2 lg:px-3 lg:py-2 bg-[#F7F7F5] pb-14 lg:pb-2.5">
           <div className="w-full">
-            {activeTab === 'pos' && <PosTerminalView />}
-            {activeTab === 'dashboard' && (
-              <DashboardView
-                onNavigate={setActiveTab}
-                onOpenInvoiceModal={() => setIsInvoiceModalOpen(true)}
-                onOpenVoucherModal={() => setIsVoucherModalOpen(true)}
-                onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
-                onOpenPaymentModal={() => setQuickFinanceModalType('payment')}
-                onOpenQuickLabelIntake={() => openWarehouseTool('intake')}
-                onOpenReceiptDesigner={() => openWarehouseTool('receipt_designer')}
-              />
-            )}
+            {!canAccessNavTab(activeTab) ? (
+              <div className="max-w-md mx-auto my-12 bg-white border border-[#E5E5DF] rounded-2xl p-6 text-center space-y-3">
+                <div className="w-11 h-11 rounded-xl bg-[#FEF2F2] text-[#B91C1C] flex items-center justify-center mx-auto">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <h2 className="text-sm font-bold text-[#171717]">
+                  دسترسی به این بخش برای حساب شما مجاز نیست
+                </h2>
+                <p className="text-xs text-[#5C5C57] leading-relaxed">
+                  در صورت نیاز، از مدیر سیستم بخواهید دسترسی «{NAV_TAB_LABELS[activeTab]}» را در بخش تنظیمات ← کاربران و دسترسی فعال کند.
+                </p>
+                {allowedOrderedTabs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigateToTab(allowedOrderedTabs[0])}
+                    className="px-4 py-2 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-xl text-xs font-semibold transition"
+                  >
+                    بازگشت به {NAV_TAB_LABELS[allowedOrderedTabs[0]]}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {activeTab === 'pos' && <PosTerminalView />}
+                {activeTab === 'dashboard' && (
+                  <DashboardView
+                    onNavigate={setActiveTab}
+                    onOpenInvoiceModal={() => setIsInvoiceModalOpen(true)}
+                    onOpenVoucherModal={() => setIsVoucherModalOpen(true)}
+                    onOpenExpenseModal={() => setIsExpenseModalOpen(true)}
+                    onOpenPaymentModal={() => setQuickFinanceModalType('payment')}
+                    onOpenQuickLabelIntake={() => openWarehouseTool('intake')}
+                    onOpenReceiptDesigner={() => openWarehouseTool('receipt_designer')}
+                  />
+                )}
 
-            {activeTab === 'finance' && <FinancialOperationsView />}
-            {activeTab === 'cheques' && <ChequeWorkbenchView />}
-            {activeTab === 'invoices' && <InvoicesView />}
-            {activeTab === 'vouchers' && <JournalVouchersView />}
-            {activeTab === 'accounts' && <ChartOfAccountsView />}
-            {activeTab === 'contacts' && <ContactsView />}
-            {activeTab === 'banks' && <BankAndCashView />}
-            {activeTab === 'products' && (
-              <ProductsInventoryView
-                onOpenQuickLabelIntake={() => openWarehouseTool('intake')}
-              />
+                {activeTab === 'finance' && <FinancialOperationsView />}
+                {activeTab === 'cheques' && <ChequeWorkbenchView />}
+                {activeTab === 'invoices' && <InvoicesView />}
+                {activeTab === 'vouchers' && <JournalVouchersView />}
+                {activeTab === 'accounts' && <ChartOfAccountsView />}
+                {activeTab === 'contacts' && <ContactsView />}
+                {activeTab === 'banks' && <BankAndCashView />}
+                {activeTab === 'products' && (
+                  <ProductsInventoryView
+                    onOpenQuickLabelIntake={() => openWarehouseTool('intake')}
+                  />
+                )}
+                {activeTab === 'warehouses' && (
+                  <WarehousesAndDispatchHub
+                    initialTab={warehouseInitialTab}
+                    initialTabNonce={warehouseTabNonce}
+                  />
+                )}
+                {activeTab === 'expenses' && <ExpensesView />}
+                {activeTab === 'reports' && <FinancialReportsView />}
+                {activeTab === 'chat' && <ChatView onUnreadCountChange={setChatUnreadCount} />}
+                {activeTab === 'users_audit' && <UsersAndAuditView />}
+                {activeTab === 'settings' && <SettingsView />}
+              </>
             )}
-            {activeTab === 'warehouses' && (
-              <WarehousesAndDispatchHub
-                initialTab={warehouseInitialTab}
-                initialTabNonce={warehouseTabNonce}
-              />
-            )}
-            {activeTab === 'expenses' && <ExpensesView />}
-            {activeTab === 'reports' && <FinancialReportsView />}
-            {activeTab === 'chat' && <ChatView onUnreadCountChange={setChatUnreadCount} />}
-            {activeTab === 'users_audit' && <UsersAndAuditView />}
-            {activeTab === 'settings' && <SettingsView />}
           </div>
         </main>
       </div>

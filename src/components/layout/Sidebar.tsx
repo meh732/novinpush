@@ -134,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currency,
   onToggleCurrency,
 }) => {
-  const { canAccessSection } = useAuth();
+  const { canAccessSection, hasPermission, hasUsers } = useAuth();
 
   const rawGroups: { label: string; items: MenuItem[] }[] = [
     {
@@ -202,7 +202,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: group.items.filter((item) => {
         if (item.id === 'chat') return true;
         if (item.id === 'pos') {
-          return canAccessSection('pos') || canAccessSection('invoices');
+          return canAccessSection('pos');
+        }
+        if (item.id === 'settings') {
+          return canAccessSection('settings') || hasPermission('canManageUsers') || !hasUsers;
         }
         return canAccessSection(navTabToSectionKey(item.id));
       }),

@@ -34,21 +34,74 @@ import {
   Network,
   Trash2,
   Users,
-  X
+  X,
+  Tag
 } from 'lucide-react';
 import { BackupManagerModal } from '../backup/BackupManagerModal';
 import { YearEndClosingModal } from '../yearEnd/YearEndClosingModal';
 import { ApiProxySecuritySection } from './ApiProxySecuritySection';
 import { McpServerSection } from './McpServerSection';
 import { TwoStepDataWipeModal } from './TwoStepDataWipeModal';
+import { UsersAndAuditView } from '../users/UsersAndAuditView';
 import { useAuth } from '../../context/AuthContext';
 import type { ElectronServerStatus } from '../../vite-env';
 import type { BotGroupChannel } from '../../types/accounting';
 import { joinAdminSlots, splitAdminSlots } from '../../utils/botBackupService';
+import {
+  GARMENT_TAG_LAYOUT_SPECS,
+  TagLayoutMode,
+  computeTagRollWidthMm,
+  resolveTagPrintSettings,
+} from '../../utils/garmentTagPresets';
+
+type SettingsTabKey =
+  | 'general'
+  | 'printing'
+  | 'users'
+  | 'bots'
+  | 'database'
+  | 'security_ai';
 
 export const SettingsView: React.FC = () => {
-  const { currentUser } = useAuth();
-  const isAdmin = currentUser?.role === 'admin';
+  const { currentUser, hasUsers, canAccessSection, hasPermission } = useAuth();
+  const isAdmin = !hasUsers || currentUser?.role === 'admin';
+  const canEditGeneralSettings = canAccessSection('settings');
+  const canManageUsersTab =
+    !hasUsers || isAdmin || hasPermission('canManageUsers') || canAccessSection('users_audit');
+  const canManageBackup =
+    !hasUsers || isAdmin || hasPermission('canManageBackupAndYearEnd');
+
+  const settingsTabs: {
+    key: SettingsTabKey;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    visible: boolean;
+  }[] = [
+    { key: 'general', label: 'عمومی و مالیات', icon: Building2, visible: canEditGeneralSettings },
+    { key: 'printing', label: 'چاپ فیش و لیبل', icon: Tag, visible: canEditGeneralSettings },
+    { key: 'users', label: 'کاربران و دسترسی', icon: Users, visible: canManageUsersTab },
+    { key: 'bots', label: 'ربات تلگرام و بله', icon: Bot, visible: canEditGeneralSettings },
+    { key: 'database', label: 'دیتابیس و بکاپ', icon: Database, visible: canEditGeneralSettings },
+    { key: 'security_ai', label: 'امنیت و MCP', icon: ShieldCheck, visible: isAdmin && hasUsers },
+  ];
+
+  const visibleTabs = settingsTabs.filter((t) => t.visible);
+  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabKey>(() => {
+    if (canEditGeneralSettings) return 'general';
+    if (canManageUsersTab) return 'users';
+    return 'general';
+  });
+
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.key === activeSettingsTab)) {
+      setActiveSettingsTab(visibleTabs[0].key);
+    }
+  }, [activeSettingsTab, visibleTabs]);
+
+  const isFormTab =
+    activeSettingsTab === 'general' ||
+    activeSettingsTab === 'printing' ||
+    activeSettingsTab === 'bots';
   const {
     settings,
     updateSettings,
@@ -114,6 +167,20 @@ export const SettingsView: React.FC = () => {
   const [showBarcodeOnReceipt, setShowBarcodeOnReceipt] = useState(
     settings.storePrint?.showBarcodeOnReceipt ?? true
   );
+  // Garment Barcode Label Roll Dimensions (POSTEK 3-across defaults)
+  const initialTagSettings = resolveTagPrintSettings(settings.storePrint);
+  const [tagPresetMode, setTagPresetMode] = useState<TagLayoutMode>(initialTagSettings.presetMode);
+  const [tagColsPerRow, setTagColsPerRow] = useState<number>(initialTagSettings.colsPerRow);
+  const [tagWidthMm, setTagWidthMm] = useState<number>(initialTagSettings.labelWidthMm);
+  const [tagHeightMm, setTagHeightMm] = useState<number>(initialTagSettings.labelHeightMm);
+  const [tagGapXMm, setTagGapXMm] = useState<number>(initialTagSettings.gapXMm);
+  const [tagGapYMm, setTagGapYMm] = useState<number>(initialTagSettings.gapYMm);
+  const [tagMarginXMm, setTagMarginXMm] = useState<number>(initialTagSettings.marginXMm);
+  const [tagOffsetXMm, setTagOffsetXMm] = useState<number>(initialTagSettings.offsetXMm);
+  const [tagOffsetYMm, setTagOffsetYMm] = useState<number>(initialTagSettings.offsetYMm);
+  const [tagShowStoreName, setTagShowStoreName] = useState<boolean>(initialTagSettings.showStoreName);
+  const [tagShowPrice, setTagShowPrice] = useState<boolean>(initialTagSettings.showPrice);
+  const [tagShowCode, setTagShowCode] = useState<boolean>(initialTagSettings.showCode);
   const [continueInvoiceNumberAcrossYears, setContinueInvoiceNumberAcrossYears] = useState(
     settings.numbering?.continueInvoiceNumberAcrossYears ?? false
   );
@@ -258,6 +325,19 @@ export const SettingsView: React.FC = () => {
     setAutoOpenReceiptPrint(settings.storePrint?.autoOpenReceiptPrint ?? true);
     setShowCashierOnReceipt(settings.storePrint?.showCashierOnReceipt ?? true);
     setShowBarcodeOnReceipt(settings.storePrint?.showBarcodeOnReceipt ?? true);
+    const resolvedTags = resolveTagPrintSettings(settings.storePrint);
+    setTagPresetMode(resolvedTags.presetMode);
+    setTagColsPerRow(resolvedTags.colsPerRow);
+    setTagWidthMm(resolvedTags.labelWidthMm);
+    setTagHeightMm(resolvedTags.labelHeightMm);
+    setTagGapXMm(resolvedTags.gapXMm);
+    setTagGapYMm(resolvedTags.gapYMm);
+    setTagMarginXMm(resolvedTags.marginXMm);
+    setTagOffsetXMm(resolvedTags.offsetXMm);
+    setTagOffsetYMm(resolvedTags.offsetYMm);
+    setTagShowStoreName(resolvedTags.showStoreName);
+    setTagShowPrice(resolvedTags.showPrice);
+    setTagShowCode(resolvedTags.showCode);
     setContinueInvoiceNumberAcrossYears(
       settings.numbering?.continueInvoiceNumberAcrossYears ?? false
     );
@@ -345,6 +425,7 @@ export const SettingsView: React.FC = () => {
         allowSalesWithoutDispatch: true,
       },
       storePrint: {
+        ...(settings.storePrint || {}),
         storeTitle: storePrintTitle.trim() || companyName,
         storePhone: storePrintPhone.trim() || phone,
         storeAddress: storePrintAddress.trim() || address,
@@ -352,6 +433,18 @@ export const SettingsView: React.FC = () => {
         autoOpenReceiptPrint,
         showCashierOnReceipt,
         showBarcodeOnReceipt,
+        tagPresetMode,
+        tagColsPerRow: Math.max(1, Math.min(4, Math.round(tagColsPerRow) || 3)),
+        tagWidthMm: Math.max(18, Math.min(120, Number(tagWidthMm) || 32)),
+        tagHeightMm: Math.max(12, Math.min(100, Number(tagHeightMm) || 20)),
+        tagGapXMm: Math.max(0, Math.min(20, Number(tagGapXMm) || 0)),
+        tagGapYMm: Math.max(0, Math.min(20, Number(tagGapYMm) || 0)),
+        tagMarginXMm: Math.max(0, Math.min(20, Number(tagMarginXMm) || 0)),
+        tagOffsetXMm: Math.max(-15, Math.min(15, Number(tagOffsetXMm) || 0)),
+        tagOffsetYMm: Math.max(-15, Math.min(15, Number(tagOffsetYMm) || 0)),
+        tagShowStoreName,
+        tagShowPrice,
+        tagShowCode,
       },
       numbering: {
         continueInvoiceNumberAcrossYears,
@@ -435,32 +528,72 @@ export const SettingsView: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setIsYearEndModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#F7F7F5] text-[#171717] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
-          >
-            <Lock className="w-3.5 h-3.5 text-[#5C5C57]" />
-            <span>بستن سال مالی</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsBackupModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#F7F7F5] text-[#171717] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#0F5C52]" />
-            <span>آرشیو بکاپ‌ها ({autoBackupSnapshots.length})</span>
-          </button>
+          {canManageBackup && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsYearEndModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#F7F7F5] text-[#171717] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#5C5C57]" />
+                <span>بستن سال مالی</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsBackupModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#F7F7F5] text-[#171717] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#0F5C52]" />
+                <span>آرشیو بکاپ‌ها ({autoBackupSnapshots.length})</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        {/* Main 2 Cols: Form */}
-        <form onSubmit={handleSubmit} className="lg:col-span-2 bg-white rounded-xl border border-[#E5E5DF] p-3.5 sm:p-4 space-y-4 text-xs">
+      {/* Categorized Settings Navigation Bar */}
+      <div className="bg-white border border-[#E5E5DF] rounded-xl p-1.5 overflow-x-auto">
+        <div className="flex items-center gap-1 min-w-max">
+          {visibleTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeSettingsTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveSettingsTab(tab.key)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                  isActive
+                    ? 'bg-[#0F5C52] text-white'
+                    : 'text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* TAB: USERS & PERMISSIONS */}
+      {activeSettingsTab === 'users' && <UsersAndAuditView embeddedInSettings />}
+
+      {/* FORM TABS: GENERAL / PRINTING / BOTS */}
+      {isFormTab && (
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-[#E5E5DF] p-3.5 sm:p-5 space-y-4 text-xs">
           <div className="flex items-center justify-between border-b border-[#EFEFEA] pb-3">
             <div className="font-bold text-[#171717] text-sm flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#0F5C52]" />
-              <span>مشخصات شرکت و کسب‌وکار</span>
+              {activeSettingsTab === 'general' && <Building2 className="w-4 h-4 text-[#0F5C52]" />}
+              {activeSettingsTab === 'printing' && <Tag className="w-4 h-4 text-[#0F5C52]" />}
+              {activeSettingsTab === 'bots' && <Bot className="w-4 h-4 text-[#0F5C52]" />}
+              <span>
+                {activeSettingsTab === 'general'
+                  ? 'مشخصات شرکت، مالیات و شماره‌گذاری اسناد'
+                  : activeSettingsTab === 'printing'
+                  ? 'تنظیمات چاپ فیش حرارتی ۸۰mm و لیبل بارکد'
+                  : 'تنظیمات ربات‌های تلگرام و بله'}
+              </span>
             </div>
             {savedSuccess && (
               <span className="flex items-center gap-1 text-[#0F5C52] font-semibold text-xs animate-in fade-in">
@@ -469,6 +602,9 @@ export const SettingsView: React.FC = () => {
               </span>
             )}
           </div>
+
+          {activeSettingsTab === 'general' && (
+            <div className="space-y-4">
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -682,8 +818,11 @@ export const SettingsView: React.FC = () => {
               </div>
             </label>
           </div>
+            </div>
+          )}
 
           {/* Retail Store 80mm Thermal Receipt & Barcode Tag Settings */}
+          {activeSettingsTab === 'printing' && (
           <div className="p-4 bg-[#ECF5F3]/50 rounded-xl border border-[#C6E2DC] space-y-3">
             <div className="font-bold text-[#0F5C52] text-xs flex items-center gap-2">
               <Layers className="w-4 h-4 shrink-0" />
@@ -775,9 +914,200 @@ export const SettingsView: React.FC = () => {
                 </span>
               </label>
             </div>
+
+            {/* Automatic Barcode Label Roll Calibration (POSTEK 3-across / A4) */}
+            <div className="pt-3 mt-1 border-t border-[#E5E5DF] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-[#171717] text-xs flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-[#0F5C52]" />
+                  <span>ابعاد خودکار چاپ لیبل بارکد (رول ۳ تایی POSTEK / A4)</span>
+                </div>
+                <span className="text-[11px] font-mono font-bold text-[#0F5C52] bg-[#ECF5F3] border border-[#C6E2DC] px-2.5 py-0.5 rounded-lg tabular-nums" dir="ltr">
+                  {GARMENT_TAG_LAYOUT_SPECS[tagPresetMode]?.isA4
+                    ? 'A4 Portrait'
+                    : `${computeTagRollWidthMm(tagColsPerRow, tagWidthMm, tagGapXMm, tagMarginXMm)}mm × ${Number((tagHeightMm + Math.max(0, tagGapYMm)).toFixed(1))}mm`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#171717] mb-1">
+                    الگوی آماده پرینتر و رول لیبل
+                  </label>
+                  <select
+                    value={tagPresetMode}
+                    onChange={(e) => {
+                      const nextMode = e.target.value as TagLayoutMode;
+                      const preset = GARMENT_TAG_LAYOUT_SPECS[nextMode];
+                      setTagPresetMode(nextMode);
+                      if (preset) {
+                        setTagColsPerRow(preset.cols);
+                        setTagWidthMm(preset.widthMm);
+                        setTagHeightMm(preset.heightMm);
+                        setTagGapXMm(preset.gapXMm);
+                        setTagGapYMm(preset.gapYMm);
+                        setTagMarginXMm(preset.marginXMm);
+                      }
+                    }}
+                    className="ledger-input py-1.5 text-xs bg-white font-semibold"
+                  >
+                    {(Object.keys(GARMENT_TAG_LAYOUT_SPECS) as TagLayoutMode[]).map((key) => (
+                      <option key={key} value={key}>
+                        {GARMENT_TAG_LAYOUT_SPECS[key].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-end gap-3 pb-1">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tagShowStoreName}
+                      onChange={(e) => setTagShowStoreName(e.target.checked)}
+                      className="accent-[#0F5C52]"
+                    />
+                    <span>نام فروشگاه</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tagShowPrice}
+                      onChange={(e) => setTagShowPrice(e.target.checked)}
+                      className="accent-[#0F5C52]"
+                    />
+                    <span>قیمت فروش</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tagShowCode}
+                      onChange={(e) => setTagShowCode(e.target.checked)}
+                      className="accent-[#0F5C52]"
+                    />
+                    <span>کد زیر بارکد</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-[11px] tabular-nums">
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">تعداد در ردیف</label>
+                  <select
+                    value={tagColsPerRow}
+                    onChange={(e) => setTagColsPerRow(Number(e.target.value))}
+                    className="ledger-input py-1.5 text-xs bg-white font-bold"
+                  >
+                    <option value={3}>۳ تایی</option>
+                    <option value={2}>۲ تایی</option>
+                    <option value={1}>تکی</option>
+                    <option value={4}>۴ تایی</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">عرض (mm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={18}
+                    max={120}
+                    dir="ltr"
+                    value={tagWidthMm}
+                    onChange={(e) => setTagWidthMm(Math.max(18, Number(e.target.value) || 32))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">ارتفاع (mm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={12}
+                    max={100}
+                    dir="ltr"
+                    value={tagHeightMm}
+                    onChange={(e) => setTagHeightMm(Math.max(12, Number(e.target.value) || 20))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">فاصله افقی</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={20}
+                    dir="ltr"
+                    value={tagGapXMm}
+                    onChange={(e) => setTagGapXMm(Math.max(0, Number(e.target.value) || 0))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">فاصله عمودی</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={20}
+                    dir="ltr"
+                    value={tagGapYMm}
+                    onChange={(e) => setTagGapYMm(Math.max(0, Number(e.target.value) || 0))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">حاشیه کنار</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={20}
+                    dir="ltr"
+                    value={tagMarginXMm}
+                    onChange={(e) => setTagMarginXMm(Math.max(0, Number(e.target.value) || 0))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">جابجایی X</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={-15}
+                    max={15}
+                    dir="ltr"
+                    value={tagOffsetXMm}
+                    onChange={(e) => setTagOffsetXMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">جابجایی Y</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={-15}
+                    max={15}
+                    dir="ltr"
+                    value={tagOffsetYMm}
+                    onChange={(e) => setTagOffsetYMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-[#5C5C57] leading-relaxed">
+                این ابعاد به‌صورت خودکار در تمام پنجره‌های چاپ لیبل بارکد بارگذاری می‌شوند. در پنجره پرینت مرورگر، گزینه{' '}
+                <strong className="text-[#171717]">Headers and footers</strong> را خاموش،{' '}
+                <strong className="text-[#171717]">Margins</strong> را روی <strong className="text-[#171717]">None</strong> و{' '}
+                <strong className="text-[#171717]">Scale</strong> را روی <strong className="text-[#171717]">100%</strong> قرار دهید تا فقط خود لیبل چاپ شود.
+              </p>
+            </div>
           </div>
+          )}
 
           {/* Standard Fiscal-Year Document Numbering Settings */}
+          {activeSettingsTab === 'general' && (
           <div className="p-4 bg-[#FBFBF9] rounded-xl border border-[#E5E5DF] space-y-3">
             <div className="font-bold text-[#171717] text-xs flex items-center gap-2">
               <FileCheck2 className="w-4 h-4 shrink-0 text-[#0F5C52]" />
@@ -821,8 +1151,10 @@ export const SettingsView: React.FC = () => {
               </div>
             </label>
           </div>
+          )}
 
           {/* Telegram & Bale Bot Configuration */}
+          {activeSettingsTab === 'bots' && (
           <div className="p-4 bg-[#FBFBF9] rounded-xl border border-[#E5E5DF] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EFEFEA] pb-3">
               <div className="flex items-center gap-2.5">
@@ -1496,6 +1828,7 @@ export const SettingsView: React.FC = () => {
               )}
             </div>
           </div>
+          )}
 
           <div className="flex justify-end pt-2 border-t border-[#EFEFEA]">
             <button
@@ -1507,9 +1840,11 @@ export const SettingsView: React.FC = () => {
             </button>
           </div>
         </form>
+      )}
 
-        {/* Side Column: PostgreSQL & Financial Years & Backup */}
-        <div className="space-y-4 text-xs">
+      {/* TAB: DATABASE, FINANCIAL YEARS, BACKUP & WIPE */}
+      {activeSettingsTab === 'database' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
           {/* Database Engine Card */}
           <div className="bg-white rounded-2xl border border-[#E5E5DF] p-4 space-y-3">
             <div className="font-bold text-[#171717] text-xs flex items-center justify-between border-b border-[#EFEFEA] pb-2.5">
@@ -1845,13 +2180,15 @@ export const SettingsView: React.FC = () => {
             </button>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Model Context Protocol (MCP) Server for Gemini & AI Automation (Admin Only) */}
-      {isAdmin && <McpServerSection />}
-
-      {/* Secure Server-Side API Proxy Gateway (Admin Only) */}
-      {isAdmin && <ApiProxySecuritySection />}
+      {/* TAB: SECURITY, MCP & API PROXY (ADMIN ONLY) */}
+      {activeSettingsTab === 'security_ai' && isAdmin && hasUsers && (
+        <div className="space-y-3">
+          <McpServerSection />
+          <ApiProxySecuritySection />
+        </div>
+      )}
 
       {/* Two-Step Raw Data Wipe Confirmation Modal */}
       {confirmResetOpen && (

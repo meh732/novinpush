@@ -23,6 +23,7 @@ import {
   Package,
   Tag,
   X,
+  Edit2,
 } from 'lucide-react';
 
 interface BulkTransferDraft {
@@ -41,6 +42,8 @@ export const WarehouseTransfersView: React.FC = () => {
     warehouseTransfers,
     settings,
     createWarehouseTransfer,
+    updateWarehouseTransfer,
+    deleteWarehouseTransfer,
   } = useAccounting();
 
   const treeNodes = useMemo(
@@ -53,6 +56,9 @@ export const WarehouseTransfersView: React.FC = () => {
   const [toWarehouseId, setToWarehouseId] = useState<string>(warehouses[1]?.id || '');
   const [date, setDate] = useState<string>(getCurrentShamsiDate());
   const [driverName, setDriverName] = useState<string>('');
+  const [confirmDeleteTransferId, setConfirmDeleteTransferId] = useState<string | null>(null);
+  const [editingTransfer, setEditingTransfer] = useState<WarehouseTransfer | null>(null);
+  const [editTransferForm, setEditTransferForm] = useState({ date: '', driverName: '', notes: '' });
   const [notes, setNotes] = useState<string>('');
 
   // Mode inside transfer builder: QR labels vs Bulk (yarn/general)
@@ -628,7 +634,7 @@ export const WarehouseTransfersView: React.FC = () => {
                 <th className="p-3">انبار مقصد</th>
                 <th className="p-3">خلاصه اقلام</th>
                 <th className="p-3 text-left">جمع وزن/مقدار</th>
-                <th className="p-3 text-center">چاپ</th>
+                <th className="p-3 text-center w-28">عملیات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEFEA]">
@@ -655,14 +661,61 @@ export const WarehouseTransfersView: React.FC = () => {
                         {totalQty.toFixed(2)} kg {totalPkgs > 0 ? `(${totalPkgs})` : ''}
                       </td>
                       <td className="p-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setPrintTransfer(trf)}
-                          className="p-1.5 text-[#5C5C57] hover:text-[#0F5C52] hover:bg-[#ECF5F3] rounded-lg"
-                          title="چاپ برگه حواله انتقال"
-                        >
-                          <Printer className="w-4 h-4" />
-                        </button>
+                        {confirmDeleteTransferId === trf.id ? (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteWarehouseTransfer(trf.id);
+                                setConfirmDeleteTransferId(null);
+                              }}
+                              className="px-2 py-1 bg-[#B91C1C] text-white rounded-md text-[10px] font-bold"
+                            >
+                              حذف
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteTransferId(null)}
+                              className="px-2 py-1 bg-[#EFEFEA] text-[#171717] rounded-md text-[10px] font-semibold"
+                            >
+                              لغو
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setPrintTransfer(trf)}
+                              className="p-1.5 text-[#5C5C57] hover:text-[#0F5C52] hover:bg-[#ECF5F3] rounded-lg"
+                              title="چاپ برگه حواله انتقال"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTransfer(trf);
+                                setEditTransferForm({
+                                  date: trf.date || '',
+                                  driverName: trf.driverName || '',
+                                  notes: trf.notes || '',
+                                });
+                              }}
+                              className="p-1.5 text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE] rounded-lg"
+                              title="ویرایش حواله انتقال"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteTransferId(trf.id)}
+                              className="p-1.5 text-[#8A8A82] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg"
+                              title="حذف حواله انتقال"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -754,6 +807,83 @@ export const WarehouseTransfersView: React.FC = () => {
                 <div>امضا تحویل‌گیرنده (انبار مقصد)</div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {editingTransfer && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 z-50"
+          onClick={() => setEditingTransfer(null)}
+        >
+          <div
+            className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-[#E5E5DF] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-[#EFEFEA] bg-[#FBFBF9] flex items-center justify-between">
+              <span className="font-bold text-sm text-[#171717]">
+                ویرایش حواله انتقال #{editingTransfer.transferNumber}
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditingTransfer(null)}
+                className="p-1.5 text-[#8A8A82] hover:text-[#171717] rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                updateWarehouseTransfer(editingTransfer.id, {
+                  date: editTransferForm.date.trim() || editingTransfer.date,
+                  driverName: editTransferForm.driverName.trim() || undefined,
+                  notes: editTransferForm.notes.trim() || undefined,
+                });
+                setEditingTransfer(null);
+              }}
+              className="p-4 space-y-3 text-xs"
+            >
+              <div>
+                <label className="ledger-label">تاریخ</label>
+                <ShamsiDateInput
+                  value={editTransferForm.date}
+                  onChange={(val) => setEditTransferForm((p) => ({ ...p, date: val }))}
+                />
+              </div>
+              <div>
+                <label className="ledger-label">نام راننده / تحویل‌گیرنده</label>
+                <input
+                  type="text"
+                  value={editTransferForm.driverName}
+                  onChange={(e) => setEditTransferForm((p) => ({ ...p, driverName: e.target.value }))}
+                  className="ledger-input"
+                />
+              </div>
+              <div>
+                <label className="ledger-label">توضیحات</label>
+                <textarea
+                  rows={2}
+                  value={editTransferForm.notes}
+                  onChange={(e) => setEditTransferForm((p) => ({ ...p, notes: e.target.value }))}
+                  className="ledger-input"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EFEFEA]">
+                <button
+                  type="button"
+                  onClick={() => setEditingTransfer(null)}
+                  className="px-4 py-2 bg-white border border-[#E5E5DF] rounded-xl text-[#5C5C57] font-semibold"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-xl font-bold"
+                >
+                  ذخیره تغییرات
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -18,6 +18,7 @@ import {
   AlertCircle,
   UserPlus,
   RotateCcw,
+  Wallet,
 } from 'lucide-react';
 
 export interface PosCheckoutConfirmPayload {
@@ -26,7 +27,7 @@ export interface PosCheckoutConfirmPayload {
   invoiceDiscount: number;
   discountMode: 'amount' | 'percent';
   discountPercentValue: number;
-  paymentMethodLabel: 'pos' | 'cash' | 'bank' | 'mixed';
+  paymentMethodLabel: 'pos' | 'cash' | 'bank' | 'torobpay' | 'mixed';
   settlement: MultiSettlement;
   paidAmount: number;
   autoPrint: boolean;
@@ -43,7 +44,7 @@ interface PosMixedCheckoutModalProps {
   contacts: Contact[];
   selectedContactId: string;
   bankAccounts: BankAccount[];
-  presetChannel?: 'pos' | 'cash' | 'bank' | 'mixed';
+  presetChannel?: 'pos' | 'cash' | 'bank' | 'torobpay' | 'mixed';
   onQuickAddContact: (name: string, mobile: string) => Contact;
   onConfirm: (payload: PosCheckoutConfirmPayload) => void;
   onClose: () => void;
@@ -128,9 +129,10 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     }
     return init;
   });
-  const [showBankTransfers, setShowBankTransfers] = useState<boolean>(
-    presetChannel === 'bank' || (posAccounts.length === 0 && cashAccounts.length === 0)
+  const [torobPayAmount, setTorobPayAmount] = useState<number>(() =>
+    presetChannel === 'torobpay' ? grandTotal : 0
   );
+  const [torobPayTrackingCode, setTorobPayTrackingCode] = useState<string>('');
 
   // Cash change calculator (optional helper when customer gives bigger banknote)
   const [cashTenderedInput, setCashTenderedInput] = useState<string>('');
@@ -141,7 +143,7 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
 
   // Track if user has manually split payment; if single channel holds full total, auto-adjust when discount changes
   const [isSingleLocked, setIsSingleLocked] = useState<{
-    group: 'cash' | 'pos' | 'bank';
+    group: 'cash' | 'pos' | 'bank' | 'torobpay';
     id: string;
   } | null>(() => {
     if (presetChannel === 'cash' && cashAccounts[0]) {
@@ -153,6 +155,9 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     if (presetChannel === 'bank' && bankTransferAccounts[0]) {
       return { group: 'bank', id: bankTransferAccounts[0].id };
     }
+    if (presetChannel === 'torobpay') {
+      return { group: 'torobpay', id: 'torobpay' };
+    }
     return null;
   });
 
@@ -162,14 +167,22 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
       setPosAmounts({ [isSingleLocked.id]: grandTotal });
       setCashAmounts({});
       setBankAmounts({});
+      setTorobPayAmount(0);
     } else if (isSingleLocked.group === 'cash') {
       setCashAmounts({ [isSingleLocked.id]: grandTotal });
       setPosAmounts({});
       setBankAmounts({});
-    } else {
+      setTorobPayAmount(0);
+    } else if (isSingleLocked.group === 'bank') {
       setBankAmounts({ [isSingleLocked.id]: grandTotal });
       setPosAmounts({});
       setCashAmounts({});
+      setTorobPayAmount(0);
+    } else {
+      setTorobPayAmount(grandTotal);
+      setPosAmounts({});
+      setCashAmounts({});
+      setBankAmounts({});
     }
   }, [grandTotal, isSingleLocked]);
 
@@ -198,7 +211,7 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
       ),
     [bankAmounts]
   );
-  const totalEntered = totalCashPaid + totalPosPaid + totalBankPaid;
+  const totalEntered = totalCashPaid + totalPosPaid + totalBankPaid + torobPayAmount;
   const remainingDue = Math.max(0, grandTotal - totalEntered);
   const overpaidAmount = Math.max(0, totalEntered - grandTotal);
 
@@ -208,25 +221,33 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
       ? parsedTendered - totalCashPaid
       : overpaidAmount;
 
-  const setExactOnAccount = (group: 'cash' | 'pos' | 'bank', id: string) => {
+  const setExactOnAccount = (group: 'cash' | 'pos' | 'bank' | 'torobpay', id: string) => {
     setIsSingleLocked({ group, id });
     setErrorMsg(null);
     if (group === 'cash') {
       setCashAmounts({ [id]: grandTotal });
       setPosAmounts({});
       setBankAmounts({});
+      setTorobPayAmount(0);
     } else if (group === 'pos') {
       setPosAmounts({ [id]: grandTotal });
       setCashAmounts({});
       setBankAmounts({});
-    } else {
+      setTorobPayAmount(0);
+    } else if (group === 'bank') {
       setBankAmounts({ [id]: grandTotal });
       setCashAmounts({});
       setPosAmounts({});
+      setTorobPayAmount(0);
+    } else {
+      setTorobPayAmount(grandTotal);
+      setCashAmounts({});
+      setPosAmounts({});
+      setBankAmounts({});
     }
   };
 
-  const fillRemainderOnAccount = (group: 'cash' | 'pos' | 'bank', id: string) => {
+  const fillRemainderOnAccount = (group: 'cash' | 'pos' | 'bank' | 'torobpay', id: string) => {
     setIsSingleLocked(null);
     setErrorMsg(null);
     if (group === 'cash') {
@@ -239,11 +260,14 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
       const othersTotal = totalEntered - current;
       const next = Math.max(0, grandTotal - othersTotal);
       setPosAmounts((prev) => ({ ...prev, [id]: next }));
-    } else {
+    } else if (group === 'bank') {
       const current = Number(bankAmounts[id]) || 0;
       const othersTotal = totalEntered - current;
       const next = Math.max(0, grandTotal - othersTotal);
       setBankAmounts((prev) => ({ ...prev, [id]: next }));
+    } else {
+      const othersTotal = totalEntered - torobPayAmount;
+      setTorobPayAmount(Math.max(0, grandTotal - othersTotal));
     }
   };
 
@@ -252,6 +276,8 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     setCashAmounts({});
     setPosAmounts({});
     setBankAmounts({});
+    setTorobPayAmount(0);
+    setTorobPayTrackingCode('');
     setCashTenderedInput('');
     setErrorMsg(null);
   };
@@ -267,8 +293,8 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
       // Allow slight overpayment only if cash covers the excess (change returned to customer)
       if (totalCashPaid < overpaidAmount) {
         setErrorMsg(
-          `جمع مبالغ کارتخوان و بانکی (${formatCurrency(
-            totalPosPaid + totalBankPaid,
+          `جمع مبالغ کارتخوان، کارت‌به‌کارت و ترب‌پی (${formatCurrency(
+            totalPosPaid + totalBankPaid + torobPayAmount,
             currency
           )}) بیش از مبلغ قابل پرداخت است.`
         );
@@ -322,20 +348,27 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     const actualPaid =
       finalCashPayments.reduce((s, c) => s + c.amount, 0) +
       finalBankPayments.reduce((s, b) => s + b.amount, 0);
-    const creditAmount = Math.max(0, grandTotal - actualPaid);
+    const finalTorobPay = Math.max(0, Number(torobPayAmount) || 0);
+    const creditAmount = Math.max(0, grandTotal - actualPaid - finalTorobPay);
 
     const activePosCount = posAccounts.filter((a) => (Number(posAmounts[a.id]) || 0) > 0).length;
     const activeBankCount = bankTransferAccounts.filter(
       (a) => (Number(bankAmounts[a.id]) || 0) > 0
     ).length;
     const activeCashCount = finalCashPayments.length;
-    const channelsUsed = (activePosCount > 0 ? 1 : 0) + (activeBankCount > 0 ? 1 : 0) + (activeCashCount > 0 ? 1 : 0);
+    const hasTorob = finalTorobPay > 0;
+    const channelsUsed =
+      (activePosCount > 0 ? 1 : 0) +
+      (activeBankCount > 0 ? 1 : 0) +
+      (activeCashCount > 0 ? 1 : 0) +
+      (hasTorob ? 1 : 0);
 
-    let paymentMethodLabel: 'pos' | 'cash' | 'bank' | 'mixed' = 'mixed';
+    let paymentMethodLabel: 'pos' | 'cash' | 'bank' | 'torobpay' | 'mixed' = 'mixed';
     if (channelsUsed === 1 && creditAmount === 0) {
       if (activePosCount === 1) paymentMethodLabel = 'pos';
       else if (activeCashCount === 1) paymentMethodLabel = 'cash';
       else if (activeBankCount === 1) paymentMethodLabel = 'bank';
+      else if (hasTorob) paymentMethodLabel = 'torobpay';
     }
 
     onConfirm({
@@ -349,6 +382,11 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
         cashPayments: finalCashPayments,
         bankPayments: finalBankPayments,
         chequePayments: [],
+        torobPayAmount: finalTorobPay > 0 ? finalTorobPay : undefined,
+        torobPayTrackingCode:
+          finalTorobPay > 0 && torobPayTrackingCode.trim()
+            ? torobPayTrackingCode.trim()
+            : undefined,
         creditAmount,
         discountAmount: 0,
       },
@@ -546,7 +584,7 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#171717]">
-                روش دریافت ترکیبی (کارتخوان‌های تعریف‌شده و صندوق نقدی)
+                روش دریافت (کارتخوان، نقدی، کارت‌به‌کارت، ترب‌پی یا ترکیبی)
               </span>
               <button
                 type="button"
@@ -715,78 +753,144 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
               </div>
             )}
 
-            {/* Optional Bank / Card-to-Card Accounts */}
-            {bankTransferAccounts.length > 0 && (
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowBankTransfers((v) => !v)}
-                  className="text-[11px] font-semibold text-[#5C5C57] hover:text-[#0F5C52] flex items-center gap-1"
-                >
-                  <Landmark className="w-3.5 h-3.5" />
-                  <span>
-                    {showBankTransfers
-                      ? 'بستن حساب‌های کارت‌به‌کارت / بانکی'
-                      : `+ کارت‌به‌کارت / واریز به حساب بانکی (${toPersianDigits(
-                          bankTransferAccounts.length
-                        )} حساب)`}
-                  </span>
-                </button>
-
-                {showBankTransfers && (
-                  <div className="border border-[#E5E5DF] rounded-xl overflow-hidden divide-y divide-[#EFEFEA]">
-                    {bankTransferAccounts.map((acc) => {
-                      const val = Number(bankAmounts[acc.id]) || 0;
-                      return (
-                        <div
-                          key={acc.id}
-                          className={`p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 transition ${
-                            val > 0 ? 'bg-[#F7F7F5]' : 'bg-white'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 flex-1 min-w-[140px]">
-                            <span className="w-7 h-7 rounded-lg bg-[#EFEFEA] text-[#5C5C57] flex items-center justify-center shrink-0">
-                              <Landmark className="w-3.5 h-3.5" />
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-[#171717] truncate">
-                                {acc.title}
-                              </div>
-                              <div className="text-[10.5px] text-[#8A8A82]">کارت‌به‌کارت / واریز</div>
-                            </div>
+            {/* Card-to-Card / Bank Transfer Accounts (Always visible) */}
+            {bankTransferAccounts.length > 0 ? (
+              <div className="border border-[#E5E5DF] rounded-xl overflow-hidden divide-y divide-[#EFEFEA]">
+                {bankTransferAccounts.map((acc) => {
+                  const val = Number(bankAmounts[acc.id]) || 0;
+                  return (
+                    <div
+                      key={acc.id}
+                      className={`p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 transition ${
+                        val > 0 ? 'bg-[#EFF6FF]/70' : 'bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 flex-1 min-w-[140px]">
+                        <span className="w-7 h-7 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                          <Landmark className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#171717] truncate">
+                            {acc.title}
                           </div>
-
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            dir="ltr"
-                            value={val ? formatNumberWithCommas(val) : ''}
-                            placeholder="۰"
-                            onFocus={(e) => e.target.select()}
-                            onChange={(e) => {
-                              setIsSingleLocked(null);
-                              setBankAmounts((prev) => ({
-                                ...prev,
-                                [acc.id]: parseNumberFromInput(e.target.value),
-                              }));
-                            }}
-                            className="ledger-input w-36 bg-white font-mono font-bold text-left text-xs tabular-nums"
-                          />
-
-                          <button
-                            type="button"
-                            onClick={() => fillRemainderOnAccount('bank', acc.id)}
-                            className="px-2 py-1.5 rounded-lg border border-[#D4D4CC] bg-white hover:bg-[#F2F2EE] text-[10.5px] font-semibold text-[#171717] whitespace-nowrap shrink-0"
-                          >
-                            باقی‌مانده
-                          </button>
+                          <div className="text-[10.5px] text-[#8A8A82]">کارت‌به‌کارت / واریز بانکی</div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      </div>
+
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        data-kb-enter="native"
+                        value={val ? formatNumberWithCommas(val) : ''}
+                        placeholder="۰"
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          setIsSingleLocked(null);
+                          setBankAmounts((prev) => ({
+                            ...prev,
+                            [acc.id]: parseNumberFromInput(e.target.value),
+                          }));
+                        }}
+                        className="ledger-input w-36 bg-white font-mono font-bold text-left text-xs tabular-nums"
+                      />
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => fillRemainderOnAccount('bank', acc.id)}
+                          className="px-2 py-1.5 rounded-lg border border-[#D4D4CC] bg-white hover:bg-[#F2F2EE] text-[10.5px] font-semibold text-[#171717] whitespace-nowrap"
+                        >
+                          باقی‌مانده
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExactOnAccount('bank', acc.id)}
+                          className="px-2 py-1.5 rounded-lg bg-[#EFF6FF] hover:bg-blue-100 border border-blue-200 text-[10.5px] font-bold text-[#1D4ED8] whitespace-nowrap"
+                        >
+                          کل مبلغ
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="px-3 py-2 rounded-xl bg-[#FBFBF9] border border-dashed border-[#D4D4CC] text-[11px] text-[#8A8A82]">
+                برای ثبت دریافت کارت‌به‌کارت، حداقل یک حساب بانکی فعال در بخش «بانک‌ها و صندوق‌ها» تعریف کنید.
               </div>
             )}
+
+            {/* Torob Pay BNPL Receivable Channel */}
+            <div className="border border-[#DDD6FE] rounded-xl overflow-hidden">
+              <div
+                className={`p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 transition ${
+                  torobPayAmount > 0 ? 'bg-[#F5F3FF]' : 'bg-white'
+                }`}
+              >
+                <div className="flex items-center gap-2 flex-1 min-w-[140px]">
+                  <span className="w-7 h-7 rounded-lg bg-[#F5F3FF] text-[#6D28D9] flex items-center justify-center shrink-0">
+                    <Wallet className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#171717] truncate">
+                      ترب‌پی (پرداخت اعتباری)
+                    </div>
+                    <div className="text-[10.5px] text-[#6D28D9]">
+                      به بدهی ترب‌پی اضافه می‌شود (نه مشتری)
+                    </div>
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  data-kb-enter="native"
+                  value={torobPayAmount ? formatNumberWithCommas(torobPayAmount) : ''}
+                  placeholder="۰"
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    setIsSingleLocked(null);
+                    setTorobPayAmount(parseNumberFromInput(e.target.value));
+                  }}
+                  className="ledger-input w-36 bg-white font-mono font-bold text-left text-xs tabular-nums"
+                />
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fillRemainderOnAccount('torobpay', 'torobpay')}
+                    className="px-2 py-1.5 rounded-lg border border-[#D4D4CC] bg-white hover:bg-[#F2F2EE] text-[10.5px] font-semibold text-[#171717] whitespace-nowrap"
+                  >
+                    باقی‌مانده
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExactOnAccount('torobpay', 'torobpay')}
+                    className="px-2 py-1.5 rounded-lg bg-[#F5F3FF] hover:bg-[#EDE9FE] border border-[#DDD6FE] text-[10.5px] font-bold text-[#6D28D9] whitespace-nowrap"
+                  >
+                    کل مبلغ
+                  </button>
+                </div>
+              </div>
+
+              {torobPayAmount > 0 && (
+                <div className="px-3 py-2 bg-[#FAF5FF] border-t border-[#EDE9FE] flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-[11px] font-semibold text-[#5B21B6] whitespace-nowrap">
+                    کد پیگیری / سفارش ترب‌پی (اختیاری):
+                  </span>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={torobPayTrackingCode}
+                    onChange={(e) => setTorobPayTrackingCode(e.target.value)}
+                    placeholder="مثلاً TP-849201"
+                    className="ledger-input bg-white text-xs font-mono py-1 flex-1 min-w-[140px]"
+                  />
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Live Payment Balance Strip */}

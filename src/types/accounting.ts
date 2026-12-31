@@ -222,6 +222,8 @@ export interface MultiSettlement {
     trackingCode?: string;
   }[];
   chequePayments: ChequePayment[];
+  torobPayAmount?: number; // پرداخت اعتباری ترب‌پی (مطالبه از ترب‌پی)
+  torobPayTrackingCode?: string;
   creditAmount: number; // نسیه / مانده در حساب
   discountAmount: number; // تخفیف نقدی پای فاکتور
 }
@@ -370,12 +372,15 @@ export interface StorePrintSettings {
   showCashierOnReceipt?: boolean;
   showBarcodeOnReceipt?: boolean;
   autoPrintReceiptOnPosSale?: boolean;
+  tagPresetMode?: string;
   tagColsPerRow?: number;
   tagWidthMm?: number;
   tagHeightMm?: number;
   tagGapXMm?: number;
   tagGapYMm?: number;
   tagMarginXMm?: number;
+  tagOffsetXMm?: number;
+  tagOffsetYMm?: number;
   tagShowStoreName?: boolean;
   tagShowPrice?: boolean;
   tagShowCode?: boolean;
@@ -402,6 +407,7 @@ export interface CashRegisterClosing {
   expectedCash: number;
   expectedPos: number;
   expectedBankTransfer: number;
+  expectedTorobPay?: number;
   expectedCredit: number;
   invoiceIds: string[];
   // مقادیر شمارش‌شده و اعلامی فروشنده

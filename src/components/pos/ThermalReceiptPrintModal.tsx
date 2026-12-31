@@ -115,12 +115,20 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
   const cashTotal = invoice
     ? invoice.settlement.cashPayments.reduce((s, c) => s + (Number(c.amount) || 0), 0)
     : 0;
-  const bankTotal = invoice
-    ? invoice.settlement.bankPayments.reduce((s, b) => s + (Number(b.amount) || 0), 0)
+  const posTotal = invoice
+    ? invoice.settlement.bankPayments
+        .filter((b) => (b.trackingCode || '').trim().toUpperCase() !== 'CARD2CARD')
+        .reduce((s, b) => s + (Number(b.amount) || 0), 0)
+    : 0;
+  const cardToCardTotal = invoice
+    ? invoice.settlement.bankPayments
+        .filter((b) => (b.trackingCode || '').trim().toUpperCase() === 'CARD2CARD')
+        .reduce((s, b) => s + (Number(b.amount) || 0), 0)
     : 0;
   const chequeTotal = invoice
     ? invoice.settlement.chequePayments.reduce((s, ch) => s + (Number(ch.amount) || 0), 0)
     : 0;
+  const torobPayTotal = invoice ? Number(invoice.settlement.torobPayAmount) || 0 : 0;
   const creditTotal = invoice ? Number(invoice.settlement.creditAmount) || 0 : 0;
 
   const docTitle = invoice
@@ -301,11 +309,19 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
           {/* Payment breakdown */}
           {showPaymentDetails && (
             <div className={`mt-2 pt-2 border-t ${dividerClass} text-[10px] space-y-0.5 tabular-nums`}>
-              {bankTotal > 0 && (
+              {posTotal > 0 && (
                 <div className="flex justify-between">
-                  <span>کارتخوان / واریز بانکی:</span>
+                  <span>کارتخوان (POS):</span>
                   <span className="font-semibold">
-                    {formatCurrency(bankTotal, settings.currency)}
+                    {formatCurrency(posTotal, settings.currency)}
+                  </span>
+                </div>
+              )}
+              {cardToCardTotal > 0 && (
+                <div className="flex justify-between">
+                  <span>کارت‌به‌کارت:</span>
+                  <span className="font-semibold">
+                    {formatCurrency(cardToCardTotal, settings.currency)}
                   </span>
                 </div>
               )}
@@ -315,6 +331,14 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
                   <span className="font-semibold">
                     {formatCurrency(cashTotal, settings.currency)}
                   </span>
+                </div>
+              )}
+              {torobPayTotal > 0 && (
+                <div className="flex justify-between font-bold">
+                  <span>
+                    ترب‌پی{invoice?.settlement.torobPayTrackingCode ? ` (${invoice.settlement.torobPayTrackingCode})` : ''}:
+                  </span>
+                  <span>{formatCurrency(torobPayTotal, settings.currency)}</span>
                 </div>
               )}
               {chequeTotal > 0 && (
@@ -468,6 +492,12 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
                     settings.currency
                   )}
                 </span>
+              </div>
+            )}
+            {(closingReport.expectedTorobPay || 0) !== 0 && (
+              <div className="flex justify-between font-bold pt-1 border-t border-dotted border-[#D4D4CC]">
+                <span>فروش اعتباری ترب‌پی:</span>
+                <span>{formatCurrency(closingReport.expectedTorobPay || 0, settings.currency)}</span>
               </div>
             )}
             <div className="flex justify-between pt-1 border-t border-dotted border-[#D4D4CC]">

@@ -22,6 +22,7 @@ import {
   sanitizeBarcodeValue,
 } from '../../utils/productSearch';
 import { BarcodeCameraScannerModal } from '../pos/BarcodeCameraScannerModal';
+import { InvoiceModal } from '../invoices/InvoiceModal';
 import { isTouchDevice } from '../../utils/cameraUtils';
 import {
   ScanLine,
@@ -38,6 +39,7 @@ import {
   RotateCcw,
   Percent,
   Layers,
+  Edit2,
 } from 'lucide-react';
 
 interface IntakeQueueItem {
@@ -116,12 +118,14 @@ export const QuickLabelIntakeView: React.FC = () => {
     productCategories,
     contacts,
     bankAccounts,
+    invoices,
     settings,
     addProduct,
     updateProduct,
     addProductCategory,
     addContact,
     addInvoice,
+    deleteInvoice,
   } = useAccounting();
   const { currentUser } = useAuth();
   const currency = settings.currency || 'تومان';
@@ -211,6 +215,8 @@ export const QuickLabelIntakeView: React.FC = () => {
   const [showCamera, setShowCamera] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [sessionHistory, setSessionHistory] = useState<CompletedIntakeRecord[]>([]);
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [confirmDeleteInvoiceId, setConfirmDeleteInvoiceId] = useState<string | null>(null);
 
   // Focus refs for zero-mouse keyboard flow
   const barcodeRef = useRef<HTMLInputElement | null>(null);
@@ -1370,30 +1376,85 @@ export const QuickLabelIntakeView: React.FC = () => {
             <span>فاکتورهای خرید ثبت‌شده در این جلسه ({toPersianDigits(sessionHistory.length)})</span>
           </div>
           <div className="divide-y divide-[#EFEFEA] border border-[#EFEFEA] rounded-xl text-xs tabular-nums">
-            {sessionHistory.map((rec) => (
-              <div
-                key={rec.invoiceId}
-                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-[#0F5C52]">
-                    فاکتور خرید #{toPersianDigits(rec.invoiceNumber)}
-                  </span>
-                  <span className="text-[#8A8A82]">·</span>
-                  <span className="font-semibold text-[#171717]">{rec.supplierName}</span>
-                  <span className="text-[#8A8A82]">·</span>
-                  <span className="text-[#5C5C57]">
-                    {toPersianDigits(rec.itemCount)} مدل ({toPersianDigits(rec.totalQty)} عدد)
-                  </span>
+            {sessionHistory.map((rec) => {
+              const liveInv = invoices.find((i) => i.id === rec.invoiceId);
+              return (
+                <div
+                  key={rec.invoiceId}
+                  className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-[#0F5C52]">
+                      فاکتور خرید #{toPersianDigits(liveInv?.invoiceNumber ?? rec.invoiceNumber)}
+                    </span>
+                    <span className="text-[#8A8A82]">·</span>
+                    <span className="font-semibold text-[#171717]">
+                      {liveInv?.contactName || rec.supplierName}
+                    </span>
+                    <span className="text-[#8A8A82]">·</span>
+                    <span className="text-[#5C5C57]">
+                      {toPersianDigits(liveInv?.items.length ?? rec.itemCount)} مدل ({toPersianDigits(rec.totalQty)} عدد)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-[#171717]">
+                      {formatCurrency(liveInv?.grandTotal ?? rec.grandTotal, currency)}
+                    </span>
+                    <span className="text-[11px] text-[#8A8A82] font-mono">{rec.timeLabel}</span>
+                    {confirmDeleteInvoiceId === rec.invoiceId ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (deleteInvoice(rec.invoiceId)) {
+                              setSessionHistory((prev) =>
+                                prev.filter((item) => item.invoiceId !== rec.invoiceId)
+                              );
+                              setNotice({
+                                type: 'ok',
+                                text: `فاکتور خرید #${toPersianDigits(rec.invoiceNumber)} حذف و موجودی اصلاح شد.`,
+                              });
+                            }
+                            setConfirmDeleteInvoiceId(null);
+                          }}
+                          className="px-2 py-1 bg-[#B91C1C] text-white rounded-md text-[10px] font-bold"
+                        >
+                          حذف
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteInvoiceId(null)}
+                          className="px-2 py-1 bg-[#EFEFEA] text-[#171717] rounded-md text-[10px] font-semibold"
+                        >
+                          لغو
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        {liveInv && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingInvoice(liveInv)}
+                            title="ویرایش فاکتور خرید"
+                            className="p-1.5 text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE] rounded-lg transition"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteInvoiceId(rec.invoiceId)}
+                          title="حذف فاکتور خرید"
+                          className="p-1.5 text-[#8A8A82] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono font-bold text-[#171717]">
-                    {formatCurrency(rec.grandTotal, currency)}
-                  </span>
-                  <span className="text-[11px] text-[#8A8A82] font-mono">{rec.timeLabel}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1407,6 +1468,14 @@ export const QuickLabelIntakeView: React.FC = () => {
             handleProcessScannedLabel(code);
           }}
           onClose={() => setShowCamera(false)}
+        />
+      )}
+      {editingInvoice && (
+        <InvoiceModal
+          initialType={editingInvoice.type}
+          skipTypeSelector
+          invoiceToEdit={editingInvoice}
+          onClose={() => setEditingInvoice(null)}
         />
       )}
     </div>

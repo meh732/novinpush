@@ -1786,7 +1786,12 @@ async function setupAccountingServerCore(app, options = {}) {
     try {
       const admin = await requireAdminOrUserManager(req, res);
       if (!admin) return;
-      const created = await pgEngine.createUser(req.body || {});
+      const body = req.body || {};
+      if (admin.role !== 'admin' && (body.role === 'admin' || body.permissions?.canManageUsers)) {
+        res.status(403).json({ ok: false, error: 'ایجاد مدیر کل یا اعطای دسترسی مدیریت کاربران فقط توسط مدیر کل مجاز است.' });
+        return;
+      }
+      const created = await pgEngine.createUser(body);
       await pgEngine.appendAuditLog({
         userId: admin.id,
         username: admin.username,
@@ -1807,7 +1812,20 @@ async function setupAccountingServerCore(app, options = {}) {
     try {
       const admin = await requireAdminOrUserManager(req, res);
       if (!admin) return;
-      const updated = await pgEngine.updateUser(req.params.id, req.body || {});
+      const body = req.body || {};
+      if (admin.role !== 'admin') {
+        const allUsers = await pgEngine.listUsers();
+        const target = allUsers.find((u) => u.id === req.params.id);
+        if (target && target.role === 'admin') {
+          res.status(403).json({ ok: false, error: 'ویرایش حساب مدیر کل فقط توسط مدیر کل مجاز است.' });
+          return;
+        }
+        if (body.role === 'admin' || body.permissions?.canManageUsers) {
+          res.status(403).json({ ok: false, error: 'ارتقا به مدیر کل یا اعطای دسترسی مدیریت کاربران فقط توسط مدیر کل مجاز است.' });
+          return;
+        }
+      }
+      const updated = await pgEngine.updateUser(req.params.id, body);
       await pgEngine.appendAuditLog({
         userId: admin.id,
         username: admin.username,
@@ -1828,6 +1846,14 @@ async function setupAccountingServerCore(app, options = {}) {
     try {
       const admin = await requireAdminOrUserManager(req, res);
       if (!admin) return;
+      if (admin.role !== 'admin') {
+        const allUsers = await pgEngine.listUsers();
+        const target = allUsers.find((u) => u.id === req.params.id);
+        if (target && target.role === 'admin') {
+          res.status(403).json({ ok: false, error: 'حذف حساب مدیر کل فقط توسط مدیر کل مجاز است.' });
+          return;
+        }
+      }
       await pgEngine.deleteUser(req.params.id, admin.id);
       await pgEngine.appendAuditLog({
         userId: admin.id,

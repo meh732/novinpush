@@ -28,6 +28,8 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Edit2,
+  History,
 } from 'lucide-react';
 
 interface FabricLabelsManagerProps {
@@ -48,8 +50,12 @@ export const FabricLabelsManager: React.FC<FabricLabelsManagerProps> = ({
     products,
     warehouses,
     fabricLabels,
+    consumedBarcodes,
     addFabricLabelsBatchValidated,
+    updateFabricLabel,
     deleteFabricLabel,
+    updateConsumedBarcode,
+    deleteConsumedBarcode,
     transferFabricLabelsWarehouse,
   } = useAccounting();
 
@@ -70,6 +76,84 @@ export const FabricLabelsManager: React.FC<FabricLabelsManagerProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [transferTargetWhId, setTransferTargetWhId] = useState<string>('');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [confirmDeleteLabelId, setConfirmDeleteLabelId] = useState<string | null>(null);
+  const [editingLabel, setEditingLabel] = useState<FabricLabel | null>(null);
+  const [editLabelForm, setEditLabelForm] = useState({
+    qrCode: '',
+    warehouseId: '',
+    packageType: 'roll' as FabricPackageType,
+    colorName: '',
+    weightKg: '',
+    meterage: '',
+    lotNumber: '',
+    status: 'in_stock' as FabricLabel['status'],
+    notes: '',
+  });
+  const [showConsumedSection, setShowConsumedSection] = useState(false);
+  const [consumedSearch, setConsumedSearch] = useState('');
+  const [confirmDeleteConsumedId, setConfirmDeleteConsumedId] = useState<string | null>(null);
+  const [editingConsumedId, setEditingConsumedId] = useState<string | null>(null);
+  const [editConsumedForm, setEditConsumedForm] = useState({
+    qrCode: '',
+    productTitle: '',
+    colorName: '',
+    weightKg: '',
+    contactName: '',
+  });
+
+  const openEditLabelModal = (lbl: FabricLabel) => {
+    setEditingLabel(lbl);
+    setEditLabelForm({
+      qrCode: lbl.qrCode || '',
+      warehouseId: lbl.warehouseId || warehouses[0]?.id || '',
+      packageType: lbl.packageType || 'roll',
+      colorName: lbl.colorName || '',
+      weightKg: lbl.weightKg !== undefined ? String(lbl.weightKg) : '',
+      meterage: lbl.meterage !== undefined ? String(lbl.meterage) : '',
+      lotNumber: lbl.lotNumber || '',
+      status: lbl.status,
+      notes: lbl.notes || '',
+    });
+  };
+
+  const handleSaveEditLabel = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLabel) return;
+    const weightVal = Number(editLabelForm.weightKg);
+    const res = updateFabricLabel(
+      editingLabel.id,
+      {
+        qrCode: editLabelForm.qrCode.trim() || editingLabel.qrCode,
+        warehouseId: editLabelForm.warehouseId || editingLabel.warehouseId,
+        packageType: editLabelForm.packageType,
+        colorName: editLabelForm.colorName.trim(),
+        weightKg: Number.isFinite(weightVal) && weightVal > 0 ? weightVal : editingLabel.weightKg,
+        meterage: editLabelForm.meterage.trim() ? Number(editLabelForm.meterage) : undefined,
+        lotNumber: editLabelForm.lotNumber.trim() || undefined,
+        status: editLabelForm.status,
+        notes: editLabelForm.notes.trim() || undefined,
+      },
+      { allowLocked: true }
+    );
+    if (!res.success) {
+      showNotice('error', res.message || 'خطا در ویرایش لیبل.');
+      return;
+    }
+    showNotice('success', `لیبل «${editLabelForm.qrCode.trim() || editingLabel.qrCode}» با موفقیت ویرایش شد.`);
+    setEditingLabel(null);
+  };
+
+  const filteredConsumedBarcodes = useMemo(() => {
+    const q = consumedSearch.trim().toLowerCase();
+    if (!q) return consumedBarcodes;
+    return consumedBarcodes.filter(
+      (c) =>
+        (c.qrCode || '').toLowerCase().includes(q) ||
+        (c.productTitle || '').toLowerCase().includes(q) ||
+        (c.colorName || '').toLowerCase().includes(q) ||
+        (c.contactName || '').toLowerCase().includes(q)
+    );
+  }, [consumedBarcodes, consumedSearch]);
 
   const [entryForm, setEntryForm] = useState({
     productId: products[0]?.id || '',
@@ -618,30 +702,56 @@ export const FabricLabelsManager: React.FC<FabricLabelsManagerProps> = ({
                         )}
                       </td>
                       <td className="p-3">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setPrintLabels([lbl])}
-                            title="چاپ لیبل QR این طاقه"
-                            className="p-1.5 text-[#5C5C57] hover:text-[#0F5C52] hover:bg-[#ECF5F3] rounded-lg transition"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                          {lbl.status === 'in_stock' && (
+                        {confirmDeleteLabelId === lbl.id ? (
+                          <div className="flex items-center justify-center gap-1">
                             <button
                               type="button"
                               onClick={() => {
-                                if (deleteFabricLabel(lbl.id, true)) {
+                                if (deleteFabricLabel(lbl.id, true, true)) {
                                   showNotice('success', `لیبل ${lbl.qrCode} حذف شد.`);
                                 }
+                                setConfirmDeleteLabelId(null);
                               }}
+                              className="px-2 py-1 bg-[#B91C1C] text-white rounded-md text-[10px] font-bold"
+                            >
+                              حذف
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteLabelId(null)}
+                              className="px-2 py-1 bg-[#EFEFEA] text-[#171717] rounded-md text-[10px] font-semibold"
+                            >
+                              لغو
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setPrintLabels([lbl])}
+                              title="چاپ لیبل QR این طاقه"
+                              className="p-1.5 text-[#5C5C57] hover:text-[#0F5C52] hover:bg-[#ECF5F3] rounded-lg transition"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditLabelModal(lbl)}
+                              title="ویرایش لیبل"
+                              className="p-1.5 text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE] rounded-lg transition"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteLabelId(lbl.id)}
                               title="حذف لیبل"
                               className="p-1.5 text-[#8A8A82] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1089,6 +1199,383 @@ export const FabricLabelsManager: React.FC<FabricLabelsManagerProps> = ({
                 >
                   <QrCode className="w-4 h-4" />
                   <span>ثبت در انبار و صدور لیبل‌های QR</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Old / Consumed Barcodes Management Panel */}
+      {consumedBarcodes.length > 0 && (
+        <div className="bg-white rounded-xl border border-[#E5E5DF] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowConsumedSection((v) => !v)}
+            className="w-full px-4 py-3 bg-[#FBFBF9] hover:bg-[#F2F2EE] flex items-center justify-between gap-2 text-xs font-bold text-[#171717] transition"
+          >
+            <span className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#0F5C52]" />
+              <span>لیبل‌های قدیمی / مصرف‌شده ({consumedBarcodes.length} مورد)</span>
+            </span>
+            <span className="text-[11px] text-[#0F5C52]">
+              {showConsumedSection ? 'بستن' : 'مشاهده، ویرایش و حذف'}
+            </span>
+          </button>
+
+          {showConsumedSection && (
+            <div className="p-3 sm:p-4 border-t border-[#EFEFEA] space-y-3">
+              <div className="relative max-w-sm">
+                <Search className="w-4 h-4 text-[#8A8A82] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={consumedSearch}
+                  onChange={(e) => setConsumedSearch(e.target.value)}
+                  placeholder="جستجو در لیبل‌های قدیمی..."
+                  className="ledger-input pr-9 text-xs"
+                />
+              </div>
+
+              <PinchZoomReportWrapper contentMinWidth={680}>
+                <table className="w-full text-right text-xs">
+                  <thead className="bg-[#F7F7F5] text-[#5C5C57] border-b border-[#EFEFEA]">
+                    <tr>
+                      <th className="p-2.5 font-mono">کد QR / بارکد</th>
+                      <th className="p-2.5">کالا</th>
+                      <th className="p-2.5">رنگ</th>
+                      <th className="p-2.5 text-left">وزن (kg)</th>
+                      <th className="p-2.5">مشتری / مرجع</th>
+                      <th className="p-2.5 font-mono">تاریخ</th>
+                      <th className="p-2.5 text-center w-28">عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFEFEA]">
+                    {filteredConsumedBarcodes.map((rec) => {
+                      const isEditing = editingConsumedId === rec.id;
+                      return (
+                        <tr key={rec.id} className="hover:bg-[#FBFBF9]">
+                          <td className="p-2.5 font-mono font-bold text-[#171717]" dir="ltr">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={editConsumedForm.qrCode}
+                                onChange={(e) =>
+                                  setEditConsumedForm((p) => ({ ...p, qrCode: e.target.value }))
+                                }
+                                className="ledger-input py-1 px-2 text-xs font-mono"
+                              />
+                            ) : (
+                              rec.qrCode
+                            )}
+                          </td>
+                          <td className="p-2.5">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                value={editConsumedForm.productTitle}
+                                onChange={(e) =>
+                                  setEditConsumedForm((p) => ({ ...p, productTitle: e.target.value }))
+                                }
+                                className="ledger-input py-1 px-2 text-xs"
+                              />
+                            ) : (
+                              rec.productTitle || '—'
+                            )}
+                          </td>
+                          <td className="p-2.5">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                value={editConsumedForm.colorName}
+                                onChange={(e) =>
+                                  setEditConsumedForm((p) => ({ ...p, colorName: e.target.value }))
+                                }
+                                className="ledger-input py-1 px-2 text-xs w-24"
+                              />
+                            ) : (
+                              rec.colorName || '—'
+                            )}
+                          </td>
+                          <td className="p-2.5 text-left font-mono tabular-nums">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                dir="ltr"
+                                value={editConsumedForm.weightKg}
+                                onChange={(e) =>
+                                  setEditConsumedForm((p) => ({ ...p, weightKg: e.target.value }))
+                                }
+                                className="ledger-input py-1 px-2 text-xs w-20 text-left font-mono"
+                              />
+                            ) : rec.weightKg !== undefined ? (
+                              Number(rec.weightKg).toFixed(2)
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="p-2.5">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                value={editConsumedForm.contactName}
+                                onChange={(e) =>
+                                  setEditConsumedForm((p) => ({ ...p, contactName: e.target.value }))
+                                }
+                                className="ledger-input py-1 px-2 text-xs"
+                              />
+                            ) : (
+                              rec.contactName || '—'
+                            )}
+                          </td>
+                          <td className="p-2.5 font-mono text-[#5C5C57] tabular-nums">
+                            {rec.soldDate || '—'}
+                          </td>
+                          <td className="p-2.5 text-center">
+                            {isEditing ? (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = updateConsumedBarcode(rec.id, {
+                                      qrCode: editConsumedForm.qrCode,
+                                      productTitle: editConsumedForm.productTitle.trim() || undefined,
+                                      colorName: editConsumedForm.colorName.trim() || undefined,
+                                      weightKg: editConsumedForm.weightKg.trim()
+                                        ? Number(editConsumedForm.weightKg)
+                                        : undefined,
+                                      contactName: editConsumedForm.contactName.trim() || undefined,
+                                    });
+                                    if (!res.success) {
+                                      showNotice('error', res.message || 'خطا در ویرایش لیبل قدیمی');
+                                      return;
+                                    }
+                                    setEditingConsumedId(null);
+                                    showNotice('success', 'لیبل قدیمی با موفقیت ویرایش شد.');
+                                  }}
+                                  className="px-2 py-1 bg-[#0F5C52] text-white rounded-md text-[10px] font-bold"
+                                >
+                                  ذخیره
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingConsumedId(null)}
+                                  className="px-2 py-1 bg-[#EFEFEA] text-[#171717] rounded-md text-[10px] font-semibold"
+                                >
+                                  لغو
+                                </button>
+                              </div>
+                            ) : confirmDeleteConsumedId === rec.id ? (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (deleteConsumedBarcode(rec.id)) {
+                                      showNotice('success', `لیبل قدیمی ${rec.qrCode} حذف شد.`);
+                                    }
+                                    setConfirmDeleteConsumedId(null);
+                                  }}
+                                  className="px-2 py-1 bg-[#B91C1C] text-white rounded-md text-[10px] font-bold"
+                                >
+                                  حذف
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteConsumedId(null)}
+                                  className="px-2 py-1 bg-[#EFEFEA] text-[#171717] rounded-md text-[10px] font-semibold"
+                                >
+                                  لغو
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingConsumedId(rec.id);
+                                    setEditConsumedForm({
+                                      qrCode: rec.qrCode || '',
+                                      productTitle: rec.productTitle || '',
+                                      colorName: rec.colorName || '',
+                                      weightKg: rec.weightKg !== undefined ? String(rec.weightKg) : '',
+                                      contactName: rec.contactName || '',
+                                    });
+                                  }}
+                                  title="ویرایش لیبل قدیمی"
+                                  className="p-1.5 text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE] rounded-lg transition"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteConsumedId(rec.id)}
+                                  title="حذف لیبل قدیمی"
+                                  className="p-1.5 text-[#8A8A82] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </PinchZoomReportWrapper>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Edit Fabric Label Modal */}
+      {editingLabel && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 z-50"
+          onClick={() => setEditingLabel(null)}
+        >
+          <div
+            className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] flex flex-col border border-[#E5E5DF] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-[#EFEFEA] bg-[#FBFBF9] flex items-center justify-between">
+              <div className="font-bold text-sm text-[#171717]">
+                ویرایش لیبل طاقه / کامپکت
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLabel(null)}
+                className="p-1.5 text-[#8A8A82] hover:text-[#171717] rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditLabel} className="p-4 space-y-3 overflow-y-auto text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="ledger-label">کد بارکد / QR</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={editLabelForm.qrCode}
+                    onChange={(e) => setEditLabelForm((p) => ({ ...p, qrCode: e.target.value }))}
+                    className="ledger-input font-mono text-left"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">وضعیت لیبل</label>
+                  <select
+                    value={editLabelForm.status}
+                    onChange={(e) =>
+                      setEditLabelForm((p) => ({
+                        ...p,
+                        status: e.target.value as FabricLabel['status'],
+                      }))
+                    }
+                    className="ledger-input"
+                  >
+                    <option value="in_stock">موجود در انبار</option>
+                    <option value="reserved">رزرو حواله</option>
+                    <option value="dispatched">فروخته‌شده / خارج‌شده</option>
+                    <option value="adjusted_out">کسری انبارگردانی</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ledger-label">نوع بسته‌بندی</label>
+                  <select
+                    value={editLabelForm.packageType}
+                    onChange={(e) =>
+                      setEditLabelForm((p) => ({
+                        ...p,
+                        packageType: e.target.value as FabricPackageType,
+                      }))
+                    }
+                    className="ledger-input"
+                  >
+                    <option value="roll">طاقه</option>
+                    <option value="compact">کامپکت</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="ledger-label">رنگ</label>
+                  <input
+                    type="text"
+                    value={editLabelForm.colorName}
+                    onChange={(e) => setEditLabelForm((p) => ({ ...p, colorName: e.target.value }))}
+                    className="ledger-input"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">وزن خالص (کیلوگرم)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={editLabelForm.weightKg}
+                    onChange={(e) => setEditLabelForm((p) => ({ ...p, weightKg: e.target.value }))}
+                    className="ledger-input font-mono text-left"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">متراژ (اختیاری)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={editLabelForm.meterage}
+                    onChange={(e) => setEditLabelForm((p) => ({ ...p, meterage: e.target.value }))}
+                    className="ledger-input font-mono text-left"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">انبار / محل نگهداری</label>
+                  <select
+                    value={editLabelForm.warehouseId}
+                    onChange={(e) => setEditLabelForm((p) => ({ ...p, warehouseId: e.target.value }))}
+                    className="ledger-input"
+                  >
+                    {flatWarehouses.map((wh) => (
+                      <option key={wh.id} value={wh.id}>
+                        {wh.fullPath}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="ledger-label">شماره پارت / لات</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={editLabelForm.lotNumber}
+                    onChange={(e) => setEditLabelForm((p) => ({ ...p, lotNumber: e.target.value }))}
+                    className="ledger-input font-mono text-left"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="ledger-label">توضیحات</label>
+                <textarea
+                  rows={2}
+                  value={editLabelForm.notes}
+                  onChange={(e) => setEditLabelForm((p) => ({ ...p, notes: e.target.value }))}
+                  className="ledger-input"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EFEFEA]">
+                <button
+                  type="button"
+                  onClick={() => setEditingLabel(null)}
+                  className="px-4 py-2 bg-white border border-[#E5E5DF] rounded-xl text-[#5C5C57] font-semibold"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-xl font-bold"
+                >
+                  ذخیره تغییرات
                 </button>
               </div>
             </form>

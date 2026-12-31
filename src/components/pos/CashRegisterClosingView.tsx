@@ -112,6 +112,7 @@ export const CashRegisterClosingView: React.FC = () => {
     let expectedCash = 0;
     let expectedPos = 0;
     let expectedBankTransfer = 0;
+    let expectedTorobPay = 0;
     let expectedCredit = 0;
     const posTotalsMap = new Map<string, number>();
     const bankTotalsMap = new Map<string, number>();
@@ -143,6 +144,7 @@ export const CashRegisterClosingView: React.FC = () => {
           bankTotalsMap.set(label, (bankTotalsMap.get(label) || 0) + sign * amt);
         }
       });
+      const torobAmt = Number(inv.settlement?.torobPayAmount) || 0;
       const creditAmt = Number(inv.settlement?.creditAmount) || 0;
 
       if (inv.type === 'sales') {
@@ -154,6 +156,7 @@ export const CashRegisterClosingView: React.FC = () => {
         expectedCash += cashAmt;
         expectedPos += posAmt;
         expectedBankTransfer += bankAmt;
+        expectedTorobPay += torobAmt;
         // Exclude pure exchange offset credits from store customer credit
         if (!inv.exchangeSummary) {
           expectedCredit += creditAmt;
@@ -164,6 +167,7 @@ export const CashRegisterClosingView: React.FC = () => {
         expectedCash -= cashAmt;
         expectedPos -= posAmt;
         expectedBankTransfer -= bankAmt;
+        expectedTorobPay -= torobAmt;
       }
     });
 
@@ -186,6 +190,7 @@ export const CashRegisterClosingView: React.FC = () => {
       expectedCash,
       expectedPos,
       expectedBankTransfer,
+      expectedTorobPay,
       expectedCredit,
       posBreakdown,
       bankBreakdown,
@@ -336,8 +341,8 @@ export const CashRegisterClosingView: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmitClosing} className="p-4 space-y-4">
-          {/* System calculated KPI strip — POS & Card-to-Card clearly separated */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 tabular-nums">
+          {/* System calculated KPI strip — POS, Card-to-Card & Torob Pay clearly separated */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
             <div className="p-3 rounded-xl bg-[#F7F7F5] border border-[#E5E5DF]">
               <div className="text-[11px] text-[#5C5C57]">خالص فروش شیفت</div>
               <div className="text-base font-extrabold text-[#171717] mt-1">
@@ -362,6 +367,14 @@ export const CashRegisterClosingView: React.FC = () => {
                 {formatCurrency(shiftSummary.expectedBankTransfer, settings.currency)}
               </div>
               <div className="text-[10.5px] text-[#8A8A82] mt-0.5">واریز بانکی مستقیم</div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#F5F3FF] border border-[#DDD6FE]">
+              <div className="text-[11px] font-semibold text-[#6D28D9]">فروش ترب‌پی</div>
+              <div className="text-base font-extrabold text-[#6D28D9] mt-1">
+                {formatCurrency(shiftSummary.expectedTorobPay, settings.currency)}
+              </div>
+              <div className="text-[10.5px] text-[#6D28D9]/80 mt-0.5">بدهی ترب‌پی</div>
             </div>
 
             <div className="p-3 rounded-xl bg-[#F7F7F5] border border-[#E5E5DF]">
@@ -624,6 +637,14 @@ export const CashRegisterClosingView: React.FC = () => {
                             {formatCurrency(closing.countedBankTransfer, settings.currency)}
                           </strong>
                         </span>
+                        {(closing.expectedTorobPay || 0) !== 0 && (
+                          <span>
+                            ترب‌پی:{' '}
+                            <strong className="text-[#6D28D9]">
+                              {formatCurrency(closing.expectedTorobPay || 0, settings.currency)}
+                            </strong>
+                          </span>
+                        )}
                         {closing.expectedCredit > 0 && (
                           <span>
                             نسیه:{' '}
@@ -735,6 +756,11 @@ export const CashRegisterClosingView: React.FC = () => {
                             تخفیف: {formatCurrency(closing.totalDiscounts, '')} · مرجوعی:{' '}
                             {formatCurrency(closing.totalReturns, '')}
                           </div>
+                          {(closing.expectedTorobPay || 0) !== 0 && (
+                            <div className="text-[#6D28D9] font-semibold">
+                              ترب‌پی: {formatCurrency(closing.expectedTorobPay || 0, settings.currency)}
+                            </div>
+                          )}
                           <div className="text-[#5C5C57]">
                             نسیه: {formatCurrency(closing.expectedCredit, settings.currency)}
                           </div>

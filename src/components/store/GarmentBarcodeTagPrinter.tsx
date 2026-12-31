@@ -6,6 +6,13 @@ import { formatCurrency, toPersianDigits } from '../../utils/dateUtils';
 import { generateGarmentBarcode } from '../../utils/productUnits';
 import { matchesProductQuery } from '../../utils/productSearch';
 import {
+  GARMENT_TAG_LAYOUT_SPECS,
+  TagLayoutMode,
+  computeTagRollWidthMm,
+  escapePrintHtml,
+  resolveTagPrintSettings,
+} from '../../utils/garmentTagPresets';
+import {
   Printer,
   Search,
   Plus,
@@ -24,19 +31,56 @@ export interface TagPrintQueueItem {
   quantity: number;
 }
 
-type TagLayoutMode =
-  | 'thermal_3up_32x22'
-  | 'thermal_3up_30x20'
-  | 'thermal_3up_35x25'
-  | 'thermal_2up_40x30'
-  | 'thermal_1up_50x30'
-  | 'a4_3x8'
-  | 'a4_4x10';
-
 interface GarmentBarcodeTagPrinterProps {
   initialItems?: TagPrintQueueItem[];
   isModal?: boolean;
   onClose?: () => void;
+}
+
+interface ExpandedTagEntry {
+  key: string;
+  title: string;
+  code: string;
+  barcode: string;
+  salePrice: number;
+}
+
+function generateBarcodeSvgMarkup(
+  value: string,
+  options: {
+    height: number;
+    fontSize: number;
+    barWidth: number;
+    displayValue: boolean;
+  }
+): string {
+  const clean = (value || '').trim();
+  if (!clean || typeof document === 'undefined') return '';
+  try {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    JsBarcode(svg, clean, {
+      format: 'CODE128',
+      width: options.barWidth,
+      height: options.height,
+      displayValue: options.displayValue,
+      fontSize: options.fontSize,
+      font: 'monospace',
+      fontOptions: 'bold',
+      textMargin: 1,
+      margin: 0,
+      background: 'transparent',
+      lineColor: '#000000',
+    });
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.style.width = '100%';
+    svg.style.maxWidth = '100%';
+    svg.style.height = 'auto';
+    svg.style.display = 'block';
+    svg.style.margin = '0 auto';
+    return svg.outerHTML;
+  } catch {
+    return '';
+  }
 }
 
 const BarcodeSvg: React.FC<{
@@ -44,7 +88,8 @@ const BarcodeSvg: React.FC<{
   height?: number;
   fontSize?: number;
   barWidth?: number;
-}> = ({ value, height = 24, fontSize = 9, barWidth = 1.15 }) => {
+  displayValue?: boolean;
+}> = ({ value, height = 24, fontSize = 9, barWidth = 1.15, displayValue = true }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
@@ -54,114 +99,28 @@ const BarcodeSvg: React.FC<{
         format: 'CODE128',
         width: barWidth,
         height,
-        displayValue: true,
+        displayValue,
         fontSize,
         font: 'monospace',
+        fontOptions: 'bold',
         textMargin: 1,
-        margin: 1,
+        margin: 0,
         background: 'transparent',
         lineColor: '#000000',
       });
     } catch {
       // Fallback if unsupported characters exist
     }
-  }, [value, height, fontSize, barWidth]);
+  }, [value, height, fontSize, barWidth, displayValue]);
 
   return <svg ref={svgRef} className="max-w-full h-auto mx-auto block" />;
 };
 
-const LAYOUT_SPECS: Record<
-  TagLayoutMode,
-  {
-    label: string;
-    isA4: boolean;
-    widthMm: number;
-    heightMm: number;
-    cols: number;
-    gapXMm: number;
-    gapYMm: number;
-    marginXMm: number;
-    barcodeHeight: number;
-  }
-> = {
-  thermal_3up_32x22: {
-    label: 'رول POSTEK ۳ تایی در هر ردیف (۳۲×۲۰ میلی‌متر — پیش‌فرض)',
-    isA4: false,
-    widthMm: 32,
-    heightMm: 20,
-    cols: 3,
-    gapXMm: 2,
-    gapYMm: 2,
-    marginXMm: 1.5,
-    barcodeHeight: 18,
-  },
-  thermal_3up_30x20: {
-    label: 'رول POSTEK ۳ تایی در هر ردیف (۳۳×۲۲ میلی‌متر — کمی بزرگ‌تر)',
-    isA4: false,
-    widthMm: 33,
-    heightMm: 22,
-    cols: 3,
-    gapXMm: 2,
-    gapYMm: 2,
-    marginXMm: 1.5,
-    barcodeHeight: 20,
-  },
-  thermal_3up_35x25: {
-    label: 'رول لیبل‌پرینتر ۳ تایی در هر ردیف (۳۵×۲۵ میلی‌متر — استاندارد)',
-    isA4: false,
-    widthMm: 35,
-    heightMm: 25,
-    cols: 3,
-    gapXMm: 2,
-    gapYMm: 2,
-    marginXMm: 1.5,
-    barcodeHeight: 22,
-  },
-  thermal_2up_40x30: {
-    label: 'رول لیبل‌پرینتر ۲ تایی در هر ردیف (۴۰×۳۰ میلی‌متر)',
-    isA4: false,
-    widthMm: 40,
-    heightMm: 30,
-    cols: 2,
-    gapXMm: 2,
-    gapYMm: 2,
-    marginXMm: 1.5,
-    barcodeHeight: 25,
-  },
-  thermal_1up_50x30: {
-    label: 'رول لیبل‌پرینتر تکی (۵۰×۳۰ میلی‌متر)',
-    isA4: false,
-    widthMm: 50,
-    heightMm: 30,
-    cols: 1,
-    gapXMm: 0,
-    gapYMm: 2,
-    marginXMm: 0,
-    barcodeHeight: 28,
-  },
-  a4_3x8: {
-    label: 'برگه برچسب A4 (۲۴ عددی - ۳×۸)',
-    isA4: true,
-    widthMm: 64,
-    heightMm: 34,
-    cols: 3,
-    gapXMm: 2,
-    gapYMm: 2,
-    marginXMm: 6,
-    barcodeHeight: 28,
-  },
-  a4_4x10: {
-    label: 'برگه برچسب A4 (۴۰ عددی - ۴×۱۰)',
-    isA4: true,
-    widthMm: 48,
-    heightMm: 27,
-    cols: 4,
-    gapXMm: 2,
-    gapYMm: 2,
-    marginXMm: 6,
-    barcodeHeight: 22,
-  },
-};
+function hasDistinctSecondaryCode(productCode: string, barcode: string): boolean {
+  const a = (productCode || '').trim().toLowerCase();
+  const b = (barcode || '').trim().toLowerCase();
+  return Boolean(a && b && a !== b);
+}
 
 export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> = ({
   initialItems,
@@ -174,21 +133,25 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const storeTitle =
     storePrint.receiptHeaderTitle || storePrint.storeTitle || settings.companyName || 'فروشگاه پوشاک';
 
-  const [search, setSearch] = useState('');
-  const [layout, setLayout] = useState<TagLayoutMode>('thermal_3up_32x22');
+  const resolvedInit = useMemo(() => resolveTagPrintSettings(settings.storePrint), [settings.storePrint]);
 
-  // Fine millimeter roll calibration (defaults to POSTEK 3-across thermal roll)
-  const [colsPerRow, setColsPerRow] = useState<number>(() => storePrint.tagColsPerRow ?? 3);
-  const [labelWidthMm, setLabelWidthMm] = useState<number>(() => storePrint.tagWidthMm ?? 32);
-  const [labelHeightMm, setLabelHeightMm] = useState<number>(() => storePrint.tagHeightMm ?? 20);
-  const [gapXMm, setGapXMm] = useState<number>(() => storePrint.tagGapXMm ?? 2);
-  const [gapYMm, setGapYMm] = useState<number>(() => storePrint.tagGapYMm ?? 2);
-  const [marginXMm, setMarginXMm] = useState<number>(() => storePrint.tagMarginXMm ?? 1.5);
+  const [search, setSearch] = useState('');
+  const [layout, setLayout] = useState<TagLayoutMode>(resolvedInit.presetMode);
+
+  // Saved millimeter roll calibration (auto-loaded from Settings, defaults to POSTEK 3-across 32x20mm)
+  const [colsPerRow, setColsPerRow] = useState<number>(resolvedInit.colsPerRow);
+  const [labelWidthMm, setLabelWidthMm] = useState<number>(resolvedInit.labelWidthMm);
+  const [labelHeightMm, setLabelHeightMm] = useState<number>(resolvedInit.labelHeightMm);
+  const [gapXMm, setGapXMm] = useState<number>(resolvedInit.gapXMm);
+  const [gapYMm, setGapYMm] = useState<number>(resolvedInit.gapYMm);
+  const [marginXMm, setMarginXMm] = useState<number>(resolvedInit.marginXMm);
+  const [offsetXMm, setOffsetXMm] = useState<number>(resolvedInit.offsetXMm);
+  const [offsetYMm, setOffsetYMm] = useState<number>(resolvedInit.offsetYMm);
   const [showCalibration, setShowCalibration] = useState(false);
 
-  const [showStoreName, setShowStoreName] = useState(true);
-  const [showPrice, setShowPrice] = useState(true);
-  const [showCode, setShowCode] = useState(true);
+  const [showStoreName, setShowStoreName] = useState<boolean>(resolvedInit.showStoreName);
+  const [showPrice, setShowPrice] = useState<boolean>(resolvedInit.showPrice);
+  const [showCode, setShowCode] = useState<boolean>(resolvedInit.showCode);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [queue, setQueue] = useState<TagPrintQueueItem[]>(() => {
@@ -198,6 +161,22 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     return [];
   });
 
+  // Auto-sync whenever user updates barcode label settings in SettingsView
+  useEffect(() => {
+    setLayout(resolvedInit.presetMode);
+    setColsPerRow(resolvedInit.colsPerRow);
+    setLabelWidthMm(resolvedInit.labelWidthMm);
+    setLabelHeightMm(resolvedInit.labelHeightMm);
+    setGapXMm(resolvedInit.gapXMm);
+    setGapYMm(resolvedInit.gapYMm);
+    setMarginXMm(resolvedInit.marginXMm);
+    setOffsetXMm(resolvedInit.offsetXMm);
+    setOffsetYMm(resolvedInit.offsetYMm);
+    setShowStoreName(resolvedInit.showStoreName);
+    setShowPrice(resolvedInit.showPrice);
+    setShowCode(resolvedInit.showCode);
+  }, [resolvedInit]);
+
   useEffect(() => {
     if (initialItems && initialItems.length > 0) {
       setQueue(initialItems.filter((item) => item.quantity > 0));
@@ -206,7 +185,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
 
   const handleSelectLayoutPreset = (nextLayout: TagLayoutMode) => {
     setLayout(nextLayout);
-    const preset = LAYOUT_SPECS[nextLayout];
+    const preset = GARMENT_TAG_LAYOUT_SPECS[nextLayout];
     setColsPerRow(preset.cols);
     setLabelWidthMm(preset.widthMm);
     setLabelHeightMm(preset.heightMm);
@@ -218,16 +197,22 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const handleSaveRollCalibration = () => {
     updateSettings({
       storePrint: {
-        ...storePrint,
+        ...(settings.storePrint || {}),
+        tagPresetMode: layout,
         tagColsPerRow: colsPerRow,
         tagWidthMm: labelWidthMm,
         tagHeightMm: labelHeightMm,
         tagGapXMm: gapXMm,
         tagGapYMm: gapYMm,
         tagMarginXMm: marginXMm,
+        tagOffsetXMm: offsetXMm,
+        tagOffsetYMm: offsetYMm,
+        tagShowStoreName: showStoreName,
+        tagShowPrice: showPrice,
+        tagShowCode: showCode,
       },
     });
-    setNotice('تنظیمات رول لیبل‌پرینتر (ابعاد و تعداد بارکد در هر ردیف) ذخیره شد.');
+    setNotice('ابعاد و تنظیمات چاپ لیبل بارکد ذخیره شد و در همه بخش‌ها خودکار اعمال می‌شود.');
     setTimeout(() => setNotice(null), 3500);
   };
 
@@ -311,8 +296,8 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setQueue(items);
   };
 
-  const expandedTags = useMemo(() => {
-    const tags: Array<{ key: string; product: Product; barcode: string }> = [];
+  const expandedTags = useMemo<ExpandedTagEntry[]>(() => {
+    const tags: ExpandedTagEntry[] = [];
     queue.forEach((entry) => {
       const product = productMap.get(entry.productId);
       if (!product) return;
@@ -320,119 +305,303 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       for (let i = 0; i < entry.quantity; i += 1) {
         tags.push({
           key: `${product.id}-${i}`,
-          product,
+          title: product.title,
+          code: product.code,
           barcode,
+          salePrice: product.salePrice,
         });
       }
     });
     return tags;
   }, [queue, productMap]);
 
-  const spec = LAYOUT_SPECS[layout];
-  const safeCols = Math.max(1, Math.min(4, colsPerRow));
+  const spec = GARMENT_TAG_LAYOUT_SPECS[layout];
+  const safeCols = Math.max(1, Math.min(4, Math.round(colsPerRow) || 3));
   const totalTagsCount = expandedTags.length;
 
-  // Group tags into rows of `safeCols` (default 3-across) for exact roll printing & preview
   const tagRows = useMemo(() => {
-    const rows: Array<Array<{ key: string; product: Product; barcode: string }>> = [];
+    const rows: ExpandedTagEntry[][] = [];
     for (let i = 0; i < expandedTags.length; i += safeCols) {
       rows.push(expandedTags.slice(i, i + safeCols));
     }
     return rows;
   }, [expandedTags, safeCols]);
 
-  const totalRollWidthMm = Number(
-    (safeCols * labelWidthMm + Math.max(0, safeCols - 1) * gapXMm + marginXMm * 2).toFixed(1)
-  );
-  const rowPageHeightMm = Number((labelHeightMm + gapYMm).toFixed(1));
+  const totalRollWidthMm = computeTagRollWidthMm(safeCols, labelWidthMm, gapXMm, marginXMm);
+  const rowPageHeightMm = spec.isA4
+    ? 297
+    : Number((labelHeightMm + Math.max(0, gapYMm)).toFixed(1));
   const isCompact3Up = !spec.isA4 && safeCols >= 3 && labelWidthMm <= 36;
   const computedBarcodeHeight = isCompact3Up
-    ? Math.max(14, Math.min(22, Math.round(labelHeightMm * 0.8)))
-    : spec.barcodeHeight;
+    ? Math.max(14, Math.min(22, Math.round(labelHeightMm * 0.85)))
+    : Math.max(18, Math.min(30, Math.round(labelHeightMm * 0.9)));
+
+  const buildTagCardHtml = (tag: ExpandedTagEntry) => {
+    const svgMarkup = generateBarcodeSvgMarkup(tag.barcode, {
+      height: computedBarcodeHeight,
+      fontSize: isCompact3Up ? 8 : 9,
+      barWidth: isCompact3Up ? 1.05 : 1.2,
+      displayValue: showCode,
+    });
+    const showSecondaryCode = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+    const priceText = formatCurrency(tag.salePrice, currency);
+
+    return `
+      <div class="tag-card">
+        ${showStoreName ? `<div class="tag-store">${escapePrintHtml(storeTitle)}</div>` : ''}
+        <div class="tag-title">${escapePrintHtml(tag.title)}</div>
+        <div class="tag-barcode">${svgMarkup}</div>
+        ${
+          showPrice || showSecondaryCode
+            ? `<div class="tag-footer ${showPrice && showSecondaryCode ? 'between' : 'center'}">
+                ${showSecondaryCode ? `<span class="tag-code" dir="ltr">${escapePrintHtml(tag.code)}</span>` : ''}
+                ${showPrice ? `<span class="tag-price">${escapePrintHtml(priceText)}</span>` : ''}
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  };
+
+  const printTagsViaIframe = (tagsToPrint: ExpandedTagEntry[]) => {
+    if (tagsToPrint.length === 0) return;
+
+    const rowsToPrint: ExpandedTagEntry[][] = [];
+    for (let i = 0; i < tagsToPrint.length; i += safeCols) {
+      rowsToPrint.push(tagsToPrint.slice(i, i + safeCols));
+    }
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const pageWidthCss = spec.isA4 ? '210mm' : `${totalRollWidthMm}mm`;
+    const pageSizeCss = spec.isA4 ? 'A4 portrait' : `${totalRollWidthMm}mm ${rowPageHeightMm}mm`;
+    const shiftTransform =
+      offsetXMm !== 0 || offsetYMm !== 0
+        ? `transform: translate(${offsetXMm}mm, ${offsetYMm}mm);`
+        : '';
+
+    const bodyHtml = spec.isA4
+      ? `<div class="a4-sheet">${tagsToPrint.map((tag) => buildTagCardHtml(tag)).join('')}</div>`
+      : rowsToPrint
+          .map((row) => `<div class="tag-row">${row.map((tag) => buildTagCardHtml(tag)).join('')}</div>`)
+          .join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <link rel="stylesheet" href="${origin}/fonts/vazirmatn.css" />
+  <style>
+    @page {
+      size: ${pageSizeCss};
+      margin: 0mm !important;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: ${pageWidthCss};
+      background: #ffffff !important;
+      color: #000000 !important;
+      font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+    }
+    .a4-sheet {
+      width: 210mm;
+      padding: 6mm ${marginXMm}mm;
+      display: grid;
+      grid-template-columns: repeat(${safeCols}, ${labelWidthMm}mm);
+      column-gap: ${gapXMm}mm;
+      row-gap: ${Math.max(0, gapYMm)}mm;
+      justify-content: center;
+      align-content: start;
+      ${shiftTransform}
+    }
+    .tag-row {
+      width: ${totalRollWidthMm}mm;
+      height: ${rowPageHeightMm}mm;
+      padding: 0 ${marginXMm}mm;
+      display: grid;
+      grid-template-columns: repeat(${safeCols}, ${labelWidthMm}mm);
+      column-gap: ${gapXMm}mm;
+      align-items: start;
+      justify-items: stretch;
+      margin: 0;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      ${shiftTransform}
+    }
+    .tag-row:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .tag-card {
+      width: ${labelWidthMm}mm;
+      height: ${labelHeightMm}mm;
+      padding: ${isCompact3Up ? '0.7mm 0.9mm' : '1.2mm 1.6mm'};
+      border: ${spec.isA4 ? '0.25pt dashed #bbbbbb' : 'none'};
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      background: #ffffff;
+      overflow: hidden;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .tag-store {
+      font-size: ${isCompact3Up ? '5.6pt' : '7pt'};
+      font-weight: 700;
+      line-height: 1.1;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #111111;
+    }
+    .tag-title {
+      font-size: ${isCompact3Up ? '6.6pt' : '7.8pt'};
+      font-weight: 800;
+      line-height: 1.15;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #000000;
+    }
+    .tag-barcode {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 0.2mm 0;
+    }
+    .tag-barcode svg {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      display: block;
+    }
+    .tag-footer {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 1mm;
+      line-height: 1.1;
+    }
+    .tag-footer.between {
+      justify-content: space-between;
+    }
+    .tag-footer.center {
+      justify-content: center;
+    }
+    .tag-code {
+      font-family: monospace;
+      font-size: ${isCompact3Up ? '5.4pt' : '6.6pt'};
+      font-weight: 700;
+      color: #111111;
+      white-space: nowrap;
+    }
+    .tag-price {
+      font-size: ${isCompact3Up ? '6.5pt' : '7.8pt'};
+      font-weight: 800;
+      color: #000000;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '-9999px';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    const win = iframe.contentWindow;
+    if (!doc || !win) {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      return;
+    }
+
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        win.focus();
+        win.print();
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 2500);
+      }
+    };
+
+    const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+    if (fontsReady) {
+      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 600))])
+        .then(() => setTimeout(triggerPrint, 80))
+        .catch(() => setTimeout(triggerPrint, 120));
+    } else {
+      setTimeout(triggerPrint, 250);
+    }
+  };
 
   const handlePrint = () => {
     if (totalTagsCount === 0) return;
-    window.print();
+    printTagsViaIframe(expandedTags);
+  };
+
+  const handlePrintTestRow = () => {
+    const sampleTags: ExpandedTagEntry[] =
+      expandedTags.length > 0
+        ? expandedTags.slice(0, safeCols)
+        : Array.from({ length: safeCols }).map((_, idx) => ({
+            key: `test-${idx}`,
+            title: 'تست تراز لیبل بارکد',
+            code: '00401078',
+            barcode: '00401078',
+            salePrice: 12000000,
+          }));
+    printTagsViaIframe(sampleTags);
   };
 
   const content = (
     <div className="space-y-4">
-      <style>{`
-        @media print {
-          body * {
-            visibility: hidden !important;
-          }
-          #garment-barcode-print-root,
-          #garment-barcode-print-root * {
-            visibility: visible !important;
-          }
-          #garment-barcode-print-root {
-            position: fixed !important;
-            inset: 0 !important;
-            background: #ffffff !important;
-            margin: 0 !important;
-            padding: ${spec.isA4 ? '6mm' : '0'} !important;
-            z-index: 99999 !important;
-            display: ${spec.isA4 ? 'grid' : 'block'} !important;
-            ${
-              spec.isA4
-                ? `grid-template-columns: repeat(${safeCols}, 1fr) !important; gap: ${gapYMm}mm ${gapXMm}mm !important; align-content: start !important;`
-                : ''
-            }
-          }
-          .garment-tag-row {
-            display: grid !important;
-            grid-template-columns: repeat(${safeCols}, ${labelWidthMm}mm) !important;
-            column-gap: ${gapXMm}mm !important;
-            width: ${totalRollWidthMm}mm !important;
-            height: ${labelHeightMm}mm !important;
-            padding: 0 ${marginXMm}mm !important;
-            margin: 0 !important;
-            box-sizing: border-box !important;
-            page-break-after: always !important;
-            break-after: page !important;
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-            align-items: stretch !important;
-          }
-          .garment-tag-row:last-child {
-            page-break-after: auto !important;
-            break-after: auto !important;
-          }
-          .garment-tag-card {
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-            width: ${spec.isA4 ? '100%' : `${labelWidthMm}mm`} !important;
-            height: ${labelHeightMm}mm !important;
-            border: ${spec.isA4 ? '0.3pt dashed #cccccc' : 'none'} !important;
-            box-sizing: border-box !important;
-            padding: ${isCompact3Up ? '0.8mm 1mm' : '1.4mm 1.8mm'} !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-between !important;
-            align-items: center !important;
-            text-align: center !important;
-            background: #ffffff !important;
-            overflow: hidden !important;
-          }
-          @page {
-            size: ${spec.isA4 ? 'A4 portrait' : `${totalRollWidthMm}mm ${rowPageHeightMm}mm`};
-            margin: 0;
-          }
-        }
-      `}</style>
-
       {/* Top Toolbar */}
       <div className="bg-white border border-[#E5E5DF] rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm sm:text-base font-bold text-[#171717] flex items-center gap-2">
             <Tag className="w-4 h-4 text-[#0F5C52]" />
-            <span>چاپ اتیکت بارکد و قیمت پوشاک (رول ۳ تایی و A4)</span>
+            <span>چاپ اتیکت بارکد و قیمت پوشاک (رول ۳ تایی POSTEK و A4)</span>
           </h2>
           <p className="text-xs text-[#5C5C57] mt-0.5 tabular-nums">
-            چیدمان فعلی: هر ردیف {toPersianDigits(safeCols)} بارکد · ابعاد هر لیبل{' '}
-            {toPersianDigits(labelWidthMm)}×{toPersianDigits(labelHeightMm)} میلی‌متر (عرض کل رول:{' '}
-            {toPersianDigits(totalRollWidthMm)}mm)
+            چیدمان فعال: هر ردیف {toPersianDigits(safeCols)} بارکد · ابعاد هر لیبل{' '}
+            {toPersianDigits(labelWidthMm)}×{toPersianDigits(labelHeightMm)}mm (عرض کل رول:{' '}
+            {toPersianDigits(totalRollWidthMm)}mm) · بدون متن سایت و حاشیه اضافی
           </p>
         </div>
 
@@ -447,7 +616,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>تنظیم دقیق ابعاد رول (mm)</span>
+            <span>ابعاد رول (mm)</span>
           </button>
           <button
             type="button"
@@ -478,49 +647,70 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         </div>
       </div>
 
+      {/* Compact Chrome Print Guidance */}
+      <div className="px-3.5 py-2 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-wrap items-center justify-between gap-2">
+        <span>
+          نکته چاپ تمیز: در پنجره پرینت مرورگر (<strong className="text-[#171717]">More settings</strong>)، گزینه{' '}
+          <strong className="text-[#171717]">Headers and footers</strong> را خاموش، <strong className="text-[#171717]">Margins</strong> را روی <strong className="text-[#171717]">None</strong> و <strong className="text-[#171717]">Scale</strong> را روی <strong className="text-[#171717]">100%</strong> بگذارید.
+        </span>
+        <span className="font-mono text-[#0F5C52] font-bold tabular-nums" dir="ltr">
+          {spec.isA4 ? 'A4 Portrait' : `${totalRollWidthMm}mm × ${rowPageHeightMm}mm`}
+        </span>
+      </div>
+
       {/* Collapsible Millimeter Roll Calibration Panel */}
       {showCalibration && (
         <div className="bg-white border border-[#0F5C52]/30 rounded-2xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-[#171717]">
-                کالیبراسیون دقیق رول لیبل‌پرینتر حرارتی (میلی‌متر)
+                کالیبراسیون دقیق رول لیبل‌پرینتر حرارتی (POSTEK / رول ۳ تایی)
               </div>
               <div className="text-[11px] text-[#5C5C57]">
-                ابعاد دقیق هر برچسب و فاصله بین آن‌ها را روی رول خود تنظیم و ذخیره کنید تا چاپ دقیقاً در کادر بیفتد.
+                این تنظیمات با ذخیره، به‌صورت خودکار در بخش تنظیمات و همه پنجره‌های چاپ لیبل اعمال می‌شوند.
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleSaveRollCalibration}
-              className="px-3.5 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>ذخیره کالیبراسیون رول</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrintTestRow}
+                className="px-3 py-1.5 bg-[#F7F7F5] hover:bg-[#EFEFEA] border border-[#E5E5DF] text-[#171717] rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>چاپ تست ۱ ردیف</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveRollCalibration}
+                className="px-3.5 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>ذخیره در تنظیمات</span>
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs tabular-nums">
             <div>
-              <label className="ledger-label mb-1">تعداد در هر ردیف</label>
+              <label className="ledger-label mb-1">تعداد در ردیف</label>
               <select
                 value={colsPerRow}
                 onChange={(e) => setColsPerRow(Number(e.target.value))}
                 className="ledger-input py-1.5 text-xs font-bold"
               >
-                <option value={3}>۳ تایی در ردیف</option>
-                <option value={2}>۲ تایی در ردیف</option>
-                <option value={1}>تکی (۱ در ردیف)</option>
-                <option value={4}>۴ تایی در ردیف</option>
+                <option value={3}>۳ تایی</option>
+                <option value={2}>۲ تایی</option>
+                <option value={1}>تکی</option>
+                <option value={4}>۴ تایی</option>
               </select>
             </div>
             <div>
-              <label className="ledger-label mb-1">عرض هر لیبل (mm)</label>
+              <label className="ledger-label mb-1">عرض لیبل (mm)</label>
               <input
                 type="number"
                 step="0.5"
                 min={18}
-                max={100}
+                max={120}
                 dir="ltr"
                 value={labelWidthMm}
                 onChange={(e) => setLabelWidthMm(Math.max(18, Number(e.target.value) || 32))}
@@ -528,15 +718,15 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
               />
             </div>
             <div>
-              <label className="ledger-label mb-1">ارتفاع هر لیبل (mm)</label>
+              <label className="ledger-label mb-1">ارتفاع لیبل (mm)</label>
               <input
                 type="number"
                 step="0.5"
                 min={12}
-                max={80}
+                max={100}
                 dir="ltr"
                 value={labelHeightMm}
-                onChange={(e) => setLabelHeightMm(Math.max(12, Number(e.target.value) || 22))}
+                onChange={(e) => setLabelHeightMm(Math.max(12, Number(e.target.value) || 20))}
                 className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
               />
             </div>
@@ -546,7 +736,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                 type="number"
                 step="0.5"
                 min={0}
-                max={15}
+                max={20}
                 dir="ltr"
                 value={gapXMm}
                 onChange={(e) => setGapXMm(Math.max(0, Number(e.target.value) || 0))}
@@ -554,12 +744,12 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
               />
             </div>
             <div>
-              <label className="ledger-label mb-1">فاصله عمودی ردیف (mm)</label>
+              <label className="ledger-label mb-1">فاصله عمودی (mm)</label>
               <input
                 type="number"
                 step="0.5"
                 min={0}
-                max={15}
+                max={20}
                 dir="ltr"
                 value={gapYMm}
                 onChange={(e) => setGapYMm(Math.max(0, Number(e.target.value) || 0))}
@@ -567,15 +757,41 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
               />
             </div>
             <div>
-              <label className="ledger-label mb-1">حاشیه کنار رول (mm)</label>
+              <label className="ledger-label mb-1">حاشیه کنار (mm)</label>
               <input
                 type="number"
                 step="0.5"
                 min={0}
-                max={15}
+                max={20}
                 dir="ltr"
                 value={marginXMm}
                 onChange={(e) => setMarginXMm(Math.max(0, Number(e.target.value) || 0))}
+                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+              />
+            </div>
+            <div>
+              <label className="ledger-label mb-1">جابجایی X (mm)</label>
+              <input
+                type="number"
+                step="0.5"
+                min={-15}
+                max={15}
+                dir="ltr"
+                value={offsetXMm}
+                onChange={(e) => setOffsetXMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
+                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+              />
+            </div>
+            <div>
+              <label className="ledger-label mb-1">جابجایی Y (mm)</label>
+              <input
+                type="number"
+                step="0.5"
+                min={-15}
+                max={15}
+                dir="ltr"
+                value={offsetYMm}
+                onChange={(e) => setOffsetYMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
                 className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
               />
             </div>
@@ -640,11 +856,11 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => addToQueue(product, 3)}
-                        title="افزودن ۱ ردیف کامل (۳ عدد)"
+                        onClick={() => addToQueue(product, safeCols)}
+                        title={`افزودن ۱ ردیف کامل (${toPersianDigits(safeCols)} عدد)`}
                         className="px-2 py-1.5 bg-[#F7F7F5] hover:bg-[#EFEFEA] border border-[#E5E5DF] text-[#5C5C57] rounded-lg text-[11px] font-semibold tabular-nums transition whitespace-nowrap"
                       >
-                        +۳
+                        +{toPersianDigits(safeCols)}
                       </button>
                       <button
                         type="button"
@@ -662,9 +878,8 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
           </div>
         </div>
 
-        {/* Right: Print Queue + Layout Options + Live 3-Across Roll Preview */}
+        {/* Right: Print Queue + Layout Options + Live Roll Preview */}
         <div className="lg:col-span-7 space-y-4">
-          {/* Print Settings */}
           <div className="bg-white border border-[#E5E5DF] rounded-2xl p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -674,9 +889,9 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                   onChange={(e) => handleSelectLayoutPreset(e.target.value as TagLayoutMode)}
                   className="ledger-input py-2 text-xs font-semibold"
                 >
-                  {(Object.keys(LAYOUT_SPECS) as TagLayoutMode[]).map((key) => (
+                  {(Object.keys(GARMENT_TAG_LAYOUT_SPECS) as TagLayoutMode[]).map((key) => (
                     <option key={key} value={key}>
-                      {LAYOUT_SPECS[key].label}
+                      {GARMENT_TAG_LAYOUT_SPECS[key].label}
                     </option>
                   ))}
                 </select>
@@ -740,6 +955,8 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                   {queue.map((entry) => {
                     const p = productMap.get(entry.productId);
                     if (!p) return null;
+                    const barcodeVal = p.barcode?.trim() || p.code;
+                    const distinct = hasDistinctSecondaryCode(p.code, barcodeVal);
                     return (
                       <div
                         key={entry.productId}
@@ -750,7 +967,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                             {p.title}
                           </span>
                           <span className="text-[11px] text-[#8A8A82] font-mono" dir="ltr">
-                            کد: {p.code} · {p.barcode || p.code}
+                            {distinct ? `${p.code} · ${barcodeVal}` : barcodeVal}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -794,7 +1011,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
             </div>
           </div>
 
-          {/* Live Roll Row-by-Row Preview (3-Across Visual Strips) */}
+          {/* Live Roll Row-by-Row Preview */}
           {totalTagsCount > 0 && (
             <div className="bg-white border border-[#E5E5DF] rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between text-xs">
@@ -832,6 +1049,8 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                             </div>
                           );
                         }
+                        const showSecondaryCode =
+                          showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
                         return (
                           <div
                             key={tag.key}
@@ -843,28 +1062,38 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                               </div>
                             )}
                             <div className="text-[10.5px] font-bold text-[#171717] line-clamp-1 w-full">
-                              {tag.product.title}
+                              {tag.title}
                             </div>
                             <BarcodeSvg
                               value={tag.barcode}
                               height={computedBarcodeHeight}
                               fontSize={8}
                               barWidth={isCompact3Up ? 1.0 : 1.2}
+                              displayValue={showCode}
                             />
-                            <div className="flex items-center justify-between w-full pt-0.5 text-[9.5px] tabular-nums gap-1">
-                              {showCode ? (
-                                <span className="font-mono font-bold text-[#5C5C57] truncate" dir="ltr">
-                                  {tag.product.code}
-                                </span>
-                              ) : (
-                                <span />
-                              )}
-                              {showPrice && (
-                                <span className="font-extrabold text-[#171717] whitespace-nowrap">
-                                  {formatCurrency(tag.product.salePrice, currency)}
-                                </span>
-                              )}
-                            </div>
+                            {(showPrice || showSecondaryCode) && (
+                              <div
+                                className={`flex items-center w-full pt-0.5 text-[9.5px] tabular-nums gap-1 ${
+                                  showPrice && showSecondaryCode
+                                    ? 'justify-between'
+                                    : 'justify-center'
+                                }`}
+                              >
+                                {showSecondaryCode && (
+                                  <span
+                                    className="font-mono font-bold text-[#5C5C57] truncate"
+                                    dir="ltr"
+                                  >
+                                    {tag.code}
+                                  </span>
+                                )}
+                                {showPrice && (
+                                  <span className="font-extrabold text-[#171717] whitespace-nowrap">
+                                    {formatCurrency(tag.salePrice, currency)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -875,123 +1104,6 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
             </div>
           )}
         </div>
-      </div>
-
-      {/* Actual Hidden-on-Screen / Visible-on-Print Container */}
-      <div id="garment-barcode-print-root" className="hidden print:block">
-        {spec.isA4
-          ? expandedTags.map((tag) => (
-              <div key={`print-${tag.key}`} className="garment-tag-card">
-                {showStoreName && (
-                  <div
-                    style={{
-                      fontSize: '7.5pt',
-                      fontWeight: 700,
-                      width: '100%',
-                      overflow: 'hidden',
-                      whiteSpace: 'nowrap',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {storeTitle}
-                  </div>
-                )}
-                <div
-                  style={{
-                    fontSize: '8pt',
-                    fontWeight: 800,
-                    width: '100%',
-                    overflow: 'hidden',
-                    whiteSpace: 'nowrap',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {tag.product.title}
-                </div>
-                <BarcodeSvg value={tag.barcode} height={computedBarcodeHeight} fontSize={8} />
-                <div
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    justifyContent: showCode && showPrice ? 'space-between' : 'center',
-                    alignItems: 'center',
-                    fontSize: '8pt',
-                    fontWeight: 800,
-                  }}
-                >
-                  {showCode && (
-                    <span style={{ fontSize: '6.8pt', fontFamily: 'monospace' }}>
-                      {tag.product.code}
-                    </span>
-                  )}
-                  {showPrice && <span>{formatCurrency(tag.product.salePrice, currency)}</span>}
-                </div>
-              </div>
-            ))
-          : tagRows.map((row, rIdx) => (
-              <div key={`print-row-${rIdx}`} className="garment-tag-row">
-                {row.map((tag) => (
-                  <div key={`print-${tag.key}`} className="garment-tag-card">
-                    {showStoreName && (
-                      <div
-                        style={{
-                          fontSize: isCompact3Up ? '6pt' : '7.5pt',
-                          fontWeight: 700,
-                          width: '100%',
-                          overflow: 'hidden',
-                          whiteSpace: 'nowrap',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {storeTitle}
-                      </div>
-                    )}
-                    <div
-                      style={{
-                        fontSize: isCompact3Up ? '6.8pt' : '8pt',
-                        fontWeight: 800,
-                        width: '100%',
-                        overflow: 'hidden',
-                        whiteSpace: 'nowrap',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {tag.product.title}
-                    </div>
-                    <BarcodeSvg
-                      value={tag.barcode}
-                      height={computedBarcodeHeight}
-                      fontSize={isCompact3Up ? 7 : 8.5}
-                      barWidth={isCompact3Up ? 0.95 : 1.2}
-                    />
-                    <div
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        justifyContent: showCode && showPrice ? 'space-between' : 'center',
-                        alignItems: 'center',
-                        fontSize: isCompact3Up ? '6.5pt' : '8pt',
-                        fontWeight: 800,
-                      }}
-                    >
-                      {showCode && (
-                        <span
-                          style={{
-                            fontSize: isCompact3Up ? '6pt' : '7pt',
-                            fontFamily: 'monospace',
-                          }}
-                        >
-                          {tag.product.code}
-                        </span>
-                      )}
-                      {showPrice && (
-                        <span>{formatCurrency(tag.product.salePrice, currency)}</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ))}
       </div>
     </div>
   );
