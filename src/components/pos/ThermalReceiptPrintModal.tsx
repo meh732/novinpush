@@ -106,17 +106,17 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
 
   const baseTextSize =
     fontSizeMode === 'lg'
-      ? 'text-[11.5px]'
+      ? 'text-[11px]'
       : fontSizeMode === 'md'
-      ? 'text-[10.5px]'
-      : 'text-[9.5px]';
+      ? 'text-[10px]'
+      : 'text-[9px]';
 
   const titleTextSize =
     fontSizeMode === 'lg'
-      ? 'text-[15px]'
-      : fontSizeMode === 'md'
       ? 'text-[13.5px]'
-      : 'text-[12.5px]';
+      : fontSizeMode === 'md'
+      ? 'text-[12.5px]'
+      : 'text-[11.5px]';
 
   const cashTotal = invoice
     ? invoice.settlement.cashPayments.reduce((s, c) => s + (Number(c.amount) || 0), 0)
@@ -150,31 +150,31 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       id={elementId}
       dir="rtl"
       className={`${
-        paperWidthMm === 58 ? 'w-[200px]' : 'w-[272px]'
+        paperWidthMm === 58 ? 'w-[180px]' : 'w-[248px]'
       } bg-white ${
         showBorder ? 'border-2 border-black' : 'border border-dashed border-black/40'
-      } rounded-md px-2.5 py-2 text-black font-semibold ${baseTextSize} leading-tight shadow-xs transition-all`}
+      } rounded-md px-2 py-1.5 text-black font-semibold ${baseTextSize} leading-[1.18] shadow-xs transition-all`}
     >
       {/* Compact High-Contrast Header */}
       <div
         className={`${
           headerAlign === 'right' ? 'text-right' : 'text-center'
-        } border-b ${dividerClass} pb-1 mb-1`}
+        } border-b ${dividerClass} pb-0.5 mb-0.5`}
       >
         <div className={`${titleTextSize} font-extrabold text-black`}>{storeTitle}</div>
         {storeSubtitle && (
-          <div className="text-[9.5px] font-bold text-black mt-0.5">{storeSubtitle}</div>
+          <div className="text-[9px] font-bold text-black">{storeSubtitle}</div>
         )}
         {storeAddress && (
-          <div className="text-[9px] font-semibold text-black mt-0.5">{storeAddress}</div>
+          <div className="text-[8.5px] font-semibold text-black">{storeAddress}</div>
         )}
         {(storePhone || storeSocial) && (
-          <div className="text-[9px] font-bold text-black tabular-nums mt-0.5 flex flex-wrap gap-x-2 justify-center">
+          <div className="text-[8.5px] font-bold text-black tabular-nums flex flex-wrap gap-x-1.5 justify-center">
             {storePhone && <span>تلفن: {toPersianDigits(storePhone)}</span>}
             {storeSocial && <span dir="ltr">{storeSocial}</span>}
           </div>
         )}
-        <div className="mt-1 pt-0.5 border-t border-black font-extrabold text-[10.5px] text-center text-black">
+        <div className="mt-0.5 pt-0.5 border-t border-black font-extrabold text-[10px] text-center text-black">
           {docTitle}
         </div>
       </div>
@@ -182,7 +182,7 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       {invoice && (
         <>
           {/* Compact Meta Grid (2 columns -> saves vertical height) */}
-          <div className={`grid grid-cols-2 gap-x-2 gap-y-0.5 border-b ${dividerClass} pb-1 mb-1 text-[9.5px] tabular-nums text-black`}>
+          <div className={`grid grid-cols-2 gap-x-1.5 gap-y-0 border-b ${dividerClass} pb-0.5 mb-0.5 text-[9px] tabular-nums text-black`}>
             <div className="flex justify-between gap-1">
               <span className="font-bold">شماره:</span>
               <span className="font-extrabold">#{toPersianDigits(invoice.invoiceNumber)}</span>
@@ -214,22 +214,22 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
           </div>
 
           {/* Compact High-Contrast Items Table */}
-          <table className="w-full border-collapse mb-1 tabular-nums text-black">
+          <table className="w-full border-collapse mb-0.5 tabular-nums text-black">
             <thead>
-              <tr className="border-b border-black text-[9.5px]">
+              <tr className="border-b border-black text-[9px]">
                 <th className="text-right py-0.5 font-extrabold">کالا</th>
-                <th className="text-center py-0.5 font-extrabold w-7">تعد</th>
+                <th className="text-center py-0.5 font-extrabold w-6">تعد</th>
                 <th className="text-left py-0.5 font-extrabold">مبلغ ({settings.currency})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-dotted divide-black">
               {invoice.items.map((item) => (
                 <tr key={item.id}>
-                  <td className="py-1 pl-1 align-top">
+                  <td className="py-0.5 pl-1 align-top">
                     <div className="font-extrabold leading-tight text-black">
                       {item.productTitle}
                     </div>
-                    <div className="text-[8.5px] font-bold text-black mt-0.5">
+                    <div className="text-[8px] font-bold text-black">
                       {showItemCode && item.productCode ? `${item.productCode} · ` : ''}
                       فی: {formatCurrency(item.unitPrice, '')}
                       {item.discountAmount > 0
@@ -237,10 +237,10 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
                         : ''}
                     </div>
                   </td>
-                  <td className="py-1 text-center align-top font-extrabold text-black">
+                  <td className="py-0.5 text-center align-top font-extrabold text-black">
                     {toPersianDigits(item.quantity)}
                   </td>
-                  <td className="py-1 text-left align-top font-extrabold whitespace-nowrap text-black">
+                  <td className="py-0.5 text-left align-top font-extrabold whitespace-nowrap text-black">
                     {formatCurrency(item.totalPrice, '')}
                   </td>
                 </tr>
@@ -249,13 +249,13 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
           </table>
 
           {/* Compact Totals */}
-          <div className={`border-t ${dividerClass} pt-1 space-y-0.5 tabular-nums text-black`}>
-            <div className="flex justify-between font-bold text-[9.5px]">
+          <div className={`border-t ${dividerClass} pt-0.5 space-y-0 tabular-nums text-black`}>
+            <div className="flex justify-between font-bold text-[9px]">
               <span>جمع اقلام:</span>
               <span>{formatCurrency(invoice.subTotal, settings.currency)}</span>
             </div>
             {(invoice.totalItemsDiscount > 0 || invoice.totalInvoiceDiscount > 0) && (
-              <div className="flex justify-between font-extrabold text-[9.5px]">
+              <div className="flex justify-between font-extrabold text-[9px]">
                 <span>تخفیف:</span>
                 <span>
                   -{formatCurrency(
@@ -266,12 +266,12 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
               </div>
             )}
             {invoice.totalTax > 0 && (
-              <div className="flex justify-between font-bold text-[9.5px]">
+              <div className="flex justify-between font-bold text-[9px]">
                 <span>مالیات:</span>
                 <span>{formatCurrency(invoice.totalTax, settings.currency)}</span>
               </div>
             )}
-            <div className="flex justify-between text-[12px] font-extrabold pt-1 mt-0.5 border-t border-black text-black">
+            <div className="flex justify-between text-[11px] font-extrabold pt-0.5 mt-0.5 border-t border-black text-black">
               <span>{invoice.type === 'sales_return' ? 'مبلغ مرجوعی:' : 'قابل پرداخت:'}</span>
               <span>{formatCurrency(invoice.grandTotal, settings.currency)}</span>
             </div>
@@ -585,61 +585,498 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   }, [onClose]);
 
   const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
-  // Standard Xprinter safe printable head width so right/left edges NEVER clip
-  const printInnerMm = paperMm === 58 ? 48 : 72;
+  // Safe printable box (58mm wide, 5mm right offset inside 80mm roll) fits both centered 72mm heads and left-shifted XP-80 drivers
+  const printInnerMm = paperMm === 58 ? 42 : 58;
+  const printRightOffsetMm = paperMm === 58 ? 2 : 5;
+  // Distance between thermal printhead and tear bar / auto-cutter blade so last lines never stay stuck inside
+  const cutterFeedTailMm = paperMm === 58 ? 10 : 14;
 
-  const printReceiptViaIframe = () => {
-    const sourceEl = document.getElementById('thermal-80mm-receipt');
-    if (!sourceEl) {
-      window.print();
-      return;
+  const esc = (value: unknown): string =>
+    String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const buildSelfContainedReceiptBodyHtml = (): string => {
+    const storeTitle =
+      draft.receiptHeaderTitle?.trim() ||
+      settings.storePrint?.storeTitle?.trim() ||
+      settings.companyName ||
+      'فروشگاه پوشاک';
+    const storeSubtitle = draft.receiptSubtitle?.trim() || '';
+    const storePhone =
+      draft.receiptPhone?.trim() ||
+      settings.storePrint?.storePhone?.trim() ||
+      settings.phone ||
+      settings.mobile ||
+      '';
+    const storeAddress =
+      draft.receiptAddress?.trim() ||
+      settings.storePrint?.storeAddress?.trim() ||
+      settings.address ||
+      '';
+    const storeSocial = draft.receiptSocialId?.trim() || '';
+    const footerNote =
+      draft.receiptFooterMessage?.trim() ||
+      settings.invoiceFooterNote ||
+      '';
+    const customExtraNote = customNote.trim();
+
+    const fontSizeMode = draft.receiptFontSize || 'sm';
+    const headerAlign = draft.receiptHeaderAlign === 'right' ? 'right' : 'center';
+    const dividerStyle =
+      draft.receiptDividerStyle === 'solid'
+        ? 'solid'
+        : draft.receiptDividerStyle === 'dotted'
+        ? 'dotted'
+        : 'dashed';
+    const showCustomerName = draft.receiptShowCustomerName !== false;
+    const showCashier = draft.showCashierOnReceipt !== false;
+    const showItemCode = draft.receiptShowItemCode !== false;
+    const showPaymentDetails = draft.receiptShowPaymentDetails !== false;
+    const showBarcode = draft.showBarcodeOnReceipt === true;
+
+    const basePt = fontSizeMode === 'lg' ? 10 : fontSizeMode === 'md' ? 9 : 8.2;
+    const titlePt = fontSizeMode === 'lg' ? 12.5 : fontSizeMode === 'md' ? 11.5 : 10.5;
+    const docTitleText = invoice
+      ? invoice.exchangeSummary
+        ? 'رسید تعویض پوشاک'
+        : invoice.type === 'sales_return'
+        ? 'رسید مرجوعی کالا'
+        : 'فیش فروش'
+      : 'گزارش بستن صندوق روزانه';
+
+    let body = '';
+
+    // Compact pure-black header
+    body += `<div class="rc-head" style="text-align:${headerAlign};border-bottom:1px ${dividerStyle} #000;">`;
+    body += `<div class="rc-title" style="font-size:${titlePt}pt;">${esc(storeTitle)}</div>`;
+    if (storeSubtitle) {
+      body += `<div class="rc-sub">${esc(storeSubtitle)}</div>`;
+    }
+    if (storeAddress) {
+      body += `<div class="rc-addr">${esc(storeAddress)}</div>`;
+    }
+    if (storePhone || storeSocial) {
+      body += `<div class="rc-contact">`;
+      if (storePhone) body += `<span>تلفن: ${esc(toPersianDigits(storePhone))}</span>`;
+      if (storeSocial) body += `<span dir="ltr">${esc(storeSocial)}</span>`;
+      body += `</div>`;
+    }
+    body += `<div class="rc-doctitle">${esc(docTitleText)}</div>`;
+    body += `</div>`;
+
+    if (invoice) {
+      const cashTotal = invoice.settlement.cashPayments.reduce(
+        (s, c) => s + (Number(c.amount) || 0),
+        0
+      );
+      const posTotal = invoice.settlement.bankPayments
+        .filter((b) => (b.trackingCode || '').trim().toUpperCase() !== 'CARD2CARD')
+        .reduce((s, b) => s + (Number(b.amount) || 0), 0);
+      const cardToCardTotal = invoice.settlement.bankPayments
+        .filter((b) => (b.trackingCode || '').trim().toUpperCase() === 'CARD2CARD')
+        .reduce((s, b) => s + (Number(b.amount) || 0), 0);
+      const chequeTotal = invoice.settlement.chequePayments.reduce(
+        (s, ch) => s + (Number(ch.amount) || 0),
+        0
+      );
+      const torobPayTotal = Number(invoice.settlement.torobPayAmount) || 0;
+      const creditTotal = Number(invoice.settlement.creditAmount) || 0;
+
+      // Meta grid
+      body += `<div class="rc-meta" style="border-bottom:1px ${dividerStyle} #000;">`;
+      body += `<div class="rc-row"><span>شماره: <b>#${esc(toPersianDigits(invoice.invoiceNumber))}</b></span><span>تاریخ: <b>${esc(toPersianDigits(invoice.date))}</b></span></div>`;
+      if (showCustomerName) {
+        body += `<div class="rc-row"><span>مشتری:</span><b>${esc(invoice.contactName)}</b></div>`;
+      }
+      if (showCashier && invoice.cashierName) {
+        body += `<div class="rc-row"><span>فروشنده:</span><b>${esc(invoice.cashierName)}</b></div>`;
+      }
+      if (invoice.relatedInvoiceNumber) {
+        body += `<div class="rc-row"><span>عطف به فیش:</span><b>#${esc(toPersianDigits(invoice.relatedInvoiceNumber))}</b></div>`;
+      }
+      body += `</div>`;
+
+      // Items table (fixed layout prevents long numbers/text from overflowing left edge)
+      body += `<table class="rc-items"><thead><tr>`;
+      body += `<th class="col-name">کالا</th><th class="col-qty">تعد</th><th class="col-amt">مبلغ</th>`;
+      body += `</tr></thead><tbody>`;
+      for (const item of invoice.items) {
+        const subParts: string[] = [];
+        if (showItemCode && item.productCode) subParts.push(item.productCode);
+        subParts.push(`فی: ${formatCurrency(item.unitPrice, '')}`);
+        if (item.discountAmount > 0) {
+          subParts.push(`تخفیف: ${formatCurrency(item.discountAmount, '')}`);
+        }
+        body += `<tr>`;
+        body += `<td class="col-name"><div class="it-name">${esc(item.productTitle)}</div><div class="it-sub">${esc(subParts.join(' · '))}</div></td>`;
+        body += `<td class="col-qty">${esc(toPersianDigits(item.quantity))}</td>`;
+        body += `<td class="col-amt">${esc(formatCurrency(item.totalPrice, ''))}</td>`;
+        body += `</tr>`;
+      }
+      body += `</tbody></table>`;
+
+      // Totals
+      body += `<div class="rc-totals" style="border-top:1px ${dividerStyle} #000;">`;
+      body += `<div class="rc-row"><span>جمع اقلام:</span><span>${esc(formatCurrency(invoice.subTotal, settings.currency))}</span></div>`;
+      if (invoice.totalItemsDiscount > 0 || invoice.totalInvoiceDiscount > 0) {
+        body += `<div class="rc-row"><b>تخفیف:</b><b>-${esc(
+          formatCurrency(invoice.totalItemsDiscount + invoice.totalInvoiceDiscount, settings.currency)
+        )}</b></div>`;
+      }
+      if (invoice.totalTax > 0) {
+        body += `<div class="rc-row"><span>مالیات:</span><span>${esc(formatCurrency(invoice.totalTax, settings.currency))}</span></div>`;
+      }
+      body += `<div class="rc-grand"><span>${esc(
+        invoice.type === 'sales_return' ? 'مبلغ مرجوعی:' : 'قابل پرداخت:'
+      )}</span><span>${esc(formatCurrency(invoice.grandTotal, settings.currency))}</span></div>`;
+      body += `</div>`;
+
+      // Exchange summary
+      if (invoice.exchangeSummary) {
+        const diff = invoice.exchangeSummary.netDifference;
+        const diffLabel =
+          diff > 0
+            ? 'مابه‌التفاوت دریافتی:'
+            : diff < 0
+            ? 'مابه‌التفاوت مسترد شده:'
+            : 'مابه‌التفاوت:';
+        body += `<div class="rc-block" style="border-top:1px ${dividerStyle} #000;">`;
+        body += `<div class="rc-block-title">خلاصه تسویه تعویض</div>`;
+        body += `<div class="rc-row"><span>کالای برگشتی:</span><span>${esc(
+          formatCurrency(invoice.exchangeSummary.returnedTotal, settings.currency)
+        )}</span></div>`;
+        body += `<div class="rc-row"><span>کالای جدید:</span><span>${esc(
+          formatCurrency(invoice.exchangeSummary.newTotal, settings.currency)
+        )}</span></div>`;
+        body += `<div class="rc-row rc-bold-top"><span>${esc(diffLabel)}</span><span>${esc(
+          formatCurrency(Math.abs(diff), settings.currency)
+        )}</span></div>`;
+        body += `</div>`;
+      }
+
+      // Payment breakdown
+      if (
+        showPaymentDetails &&
+        (posTotal > 0 ||
+          cardToCardTotal > 0 ||
+          cashTotal > 0 ||
+          torobPayTotal > 0 ||
+          chequeTotal > 0 ||
+          creditTotal > 0)
+      ) {
+        body += `<div class="rc-block" style="border-top:1px ${dividerStyle} #000;">`;
+        if (posTotal > 0) {
+          body += `<div class="rc-row"><span>کارتخوان (POS):</span><b>${esc(
+            formatCurrency(posTotal, settings.currency)
+          )}</b></div>`;
+        }
+        if (cardToCardTotal > 0) {
+          body += `<div class="rc-row"><span>کارت‌به‌کارت:</span><b>${esc(
+            formatCurrency(cardToCardTotal, settings.currency)
+          )}</b></div>`;
+        }
+        if (cashTotal > 0) {
+          body += `<div class="rc-row"><span>نقدی:</span><b>${esc(
+            formatCurrency(cashTotal, settings.currency)
+          )}</b></div>`;
+        }
+        if (torobPayTotal > 0) {
+          const code = invoice.settlement.torobPayTrackingCode
+            ? ` (${invoice.settlement.torobPayTrackingCode})`
+            : '';
+          body += `<div class="rc-row"><b>ترب‌پی${esc(code)}:</b><b>${esc(
+            formatCurrency(torobPayTotal, settings.currency)
+          )}</b></div>`;
+        }
+        if (chequeTotal > 0) {
+          body += `<div class="rc-row"><span>چک:</span><b>${esc(
+            formatCurrency(chequeTotal, settings.currency)
+          )}</b></div>`;
+        }
+        if (creditTotal > 0) {
+          body += `<div class="rc-row"><b>مانده پرداخت‌نشده (نسیه):</b><b>${esc(
+            formatCurrency(creditTotal, settings.currency)
+          )}</b></div>`;
+        }
+        body += `</div>`;
+      }
+
+      if (customExtraNote) {
+        body += `<div class="rc-note" style="border-top:1px ${dividerStyle} #000;">${esc(
+          customExtraNote
+        )}</div>`;
+      }
+
+      if (showBarcode) {
+        const svgEl = document.querySelector('#thermal-80mm-receipt svg');
+        if (svgEl) {
+          body += `<div class="rc-barcode" style="border-top:1px ${dividerStyle} #000;">${svgEl.outerHTML}</div>`;
+        }
+      }
+
+      if (footerNote) {
+        body += `<div class="rc-footer" style="border-top:1px ${dividerStyle} #000;">${esc(
+          footerNote
+        )}</div>`;
+      }
+    } else if (closingReport) {
+      const statusLabel =
+        closingReport.status === 'approved'
+          ? 'تایید نهایی شده'
+          : closingReport.status === 'rejected'
+          ? 'نیاز به بررسی مجدد'
+          : 'در انتظار تایید مدیر';
+      body += `<div class="rc-meta" style="border-bottom:1px ${dividerStyle} #000;">`;
+      body += `<div class="rc-row"><span>شماره بستن صندوق:</span><b>#${esc(
+        toPersianDigits(closingReport.closingNumber)
+      )}</b></div>`;
+      body += `<div class="rc-row"><span>تاریخ و شیفت:</span><span>${esc(
+        toPersianDigits(closingReport.date)
+      )} · ${esc(closingReport.shiftLabel)}</span></div>`;
+      body += `<div class="rc-row"><span>فروشنده:</span><b>${esc(closingReport.cashierName)}</b></div>`;
+      body += `<div class="rc-row"><span>وضعیت:</span><b>${esc(statusLabel)}</b></div>`;
+      body += `</div>`;
+
+      body += `<div class="rc-block">`;
+      body += `<div class="rc-block-title">خلاصه فروش سیستمی</div>`;
+      body += `<div class="rc-row"><span>فیش فروش / مرجوعی:</span><span>${esc(
+        toPersianDigits(closingReport.salesCount)
+      )} / ${esc(toPersianDigits(closingReport.returnCount))}</span></div>`;
+      body += `<div class="rc-row"><span>فروش ناخالص:</span><span>${esc(
+        formatCurrency(closingReport.grossSales, settings.currency)
+      )}</span></div>`;
+      body += `<div class="rc-row"><span>تخفیف‌ها:</span><span>${esc(
+        formatCurrency(closingReport.totalDiscounts, settings.currency)
+      )}</span></div>`;
+      body += `<div class="rc-row"><span>مرجوعی‌ها:</span><span>${esc(
+        formatCurrency(closingReport.totalReturns, settings.currency)
+      )}</span></div>`;
+      body += `<div class="rc-grand"><span>خالص فروش شیفت:</span><span>${esc(
+        formatCurrency(closingReport.netSales, settings.currency)
+      )}</span></div>`;
+      body += `</div>`;
+
+      body += `<div class="rc-block" style="border-top:1px ${dividerStyle} #000;">`;
+      body += `<div class="rc-block-title">تطبیق صندوق و کارتخوان</div>`;
+      body += `<div class="rc-row"><span>نقد سیستم / شمارش:</span><span>${esc(
+        formatCurrency(closingReport.expectedCash, '')
+      )} / ${esc(formatCurrency(closingReport.countedCash, ''))}</span></div>`;
+      const varianceText =
+        closingReport.cashVariance === 0
+          ? 'تراز (۰)'
+          : `${closingReport.cashVariance > 0 ? '+' : ''}${formatCurrency(
+              closingReport.cashVariance,
+              settings.currency
+            )}`;
+      body += `<div class="rc-row"><b>اختلاف نقدی:</b><b>${esc(varianceText)}</b></div>`;
+      body += `<div class="rc-row rc-bold-top"><span>کارتخوان (POS):</span><span>${esc(
+        formatCurrency(closingReport.expectedPos, settings.currency)
+      )}</span></div>`;
+      body += `<div class="rc-row"><span>ته‌برگ کارتخوان:</span><span>${esc(
+        formatCurrency(closingReport.countedPos, settings.currency)
+      )}</span></div>`;
+      body += `<div class="rc-row rc-bold-top"><span>کارت‌به‌کارت سیستم:</span><span>${esc(
+        formatCurrency(closingReport.expectedBankTransfer, settings.currency)
+      )}</span></div>`;
+      body += `<div class="rc-row"><span>کارت‌به‌کارت تایید:</span><span>${esc(
+        formatCurrency(closingReport.countedBankTransfer, settings.currency)
+      )}</span></div>`;
+      if ((closingReport.expectedTorobPay || 0) !== 0) {
+        body += `<div class="rc-row rc-bold-top"><b>ترب‌پی:</b><b>${esc(
+          formatCurrency(closingReport.expectedTorobPay || 0, settings.currency)
+        )}</b></div>`;
+      }
+      body += `<div class="rc-row rc-bold-top"><span>نسیه (مانده مشتری):</span><span>${esc(
+        formatCurrency(closingReport.expectedCredit, settings.currency)
+      )}</span></div>`;
+      body += `</div>`;
+
+      if (customExtraNote) {
+        body += `<div class="rc-note" style="border-top:1px ${dividerStyle} #000;">${esc(
+          customExtraNote
+        )}</div>`;
+      }
     }
 
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((el) => el.outerHTML)
-      .join('\n');
+    // Return wrapped content with explicit base font size
+    return `<div id="thermal-receipt-box" dir="rtl" style="font-size:${basePt}pt;">${body}</div>`;
+  };
 
+  const printReceiptViaIframe = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const fontSizeMode = draft.receiptFontSize || 'sm';
+    const basePt = fontSizeMode === 'lg' ? 10 : fontSizeMode === 'md' ? 9 : 8.2;
+    const innerHtml = buildSelfContainedReceiptBodyHtml();
+
+    // Note: ZERO parent stylesheet copying! Eliminates Tailwind/index.css `height: 100dvh; overflow-x: hidden;` leaks.
     const html = `<!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <title></title>
-  <base href="${origin}/" />
-  ${styles}
-  <style>
+  <base href="${esc(origin)}/" />
+  <link rel="stylesheet" href="${esc(origin)}/fonts/vazirmatn.css" />
+  <style id="dyn-page-style">
     @page {
-      size: ${paperMm}mm auto;
+      size: ${paperMm}mm 120mm;
       margin: 0;
     }
+  </style>
+  <style>
     * {
-      box-sizing: border-box !important;
-      color: #000000 !important;
-      border-color: #000000 !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
+      box-sizing: border-box;
+      color: #000000;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     html, body {
-      margin: 0 !important;
-      padding: 0 !important;
-      width: ${paperMm}mm !important;
-      background: #ffffff !important;
-      color: #000000 !important;
-      font-family: 'Vazirmatn', 'Tahoma', sans-serif !important;
+      margin: 0;
+      padding: 0;
+      width: ${paperMm}mm;
+      height: auto;
+      background: #ffffff;
+      font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+      direction: ltr;
+      overflow: visible;
     }
-    #thermal-print-root {
-      width: ${printInnerMm}mm !important;
-      max-width: ${printInnerMm}mm !important;
-      margin: 0 auto !important;
-      padding: 1.5mm 1mm 2mm 1mm !important;
-      border: ${draft.receiptShowBorder ? '1.5px solid #000' : 'none'} !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
+    /* Pin box cleanly to physical RIGHT edge with safe margin away from the XP-80 clipped LEFT edge */
+    #thermal-sheet {
+      width: ${printInnerMm}mm;
+      max-width: ${printInnerMm}mm;
+      margin-left: auto;
+      margin-right: ${printRightOffsetMm}mm;
+      padding: 0.5mm 0.5mm 0 0.5mm;
+      background: #ffffff;
+    }
+    #thermal-receipt-box {
+      width: 100%;
+      direction: rtl;
+      text-align: right;
+      line-height: 1.25;
+      font-weight: 700;
+      font-size: ${basePt}pt;
+      ${draft.receiptShowBorder ? 'border: 1.2px solid #000; padding: 1.2mm;' : ''}
+    }
+    .rc-head { padding-bottom: 1.2mm; margin-bottom: 1.2mm; }
+    .rc-title { font-weight: 900; line-height: 1.2; }
+    .rc-sub { font-size: 0.88em; font-weight: 700; margin-top: 0.4mm; }
+    .rc-addr { font-size: 0.85em; font-weight: 700; margin-top: 0.4mm; }
+    .rc-contact {
+      font-size: 0.85em;
+      font-weight: 700;
+      margin-top: 0.4mm;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0 2mm;
+    }
+    .rc-doctitle {
+      margin-top: 1mm;
+      padding-top: 0.8mm;
+      border-top: 1px solid #000;
+      text-align: center;
+      font-weight: 900;
+      font-size: 1.05em;
+    }
+    .rc-meta { padding-bottom: 1mm; margin-bottom: 1mm; font-size: 0.92em; }
+    .rc-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1.5mm;
+      margin: 0.4mm 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .rc-row > span:last-child, .rc-row > b:last-child {
+      text-align: left;
+      word-break: break-word;
+    }
+    .rc-items {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      margin-bottom: 1mm;
+      font-variant-numeric: tabular-nums;
+    }
+    .rc-items th {
+      border-bottom: 1px solid #000;
+      padding: 0.6mm 0;
+      font-weight: 900;
+      font-size: 0.92em;
+    }
+    .rc-items td {
+      padding: 0.9mm 0;
+      vertical-align: top;
+      border-bottom: 1px dotted #000;
+    }
+    .rc-items tr:last-child td { border-bottom: none; }
+    .col-name { width: 56%; text-align: right; padding-left: 1mm !important; word-break: break-word; }
+    .col-qty { width: 12%; text-align: center; font-weight: 900; }
+    .col-amt { width: 32%; text-align: left; font-weight: 900; word-break: break-word; }
+    .it-name { font-weight: 900; line-height: 1.2; }
+    .it-sub { font-size: 0.8em; font-weight: 700; margin-top: 0.25mm; }
+    .rc-totals { padding-top: 1mm; margin-top: 0.5mm; font-size: 0.92em; }
+    .rc-grand {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1mm;
+      border-top: 1.2px solid #000;
+      margin-top: 1mm;
+      padding-top: 0.9mm;
+      font-size: 1.12em;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .rc-grand > span:last-child { text-align: left; }
+    .rc-block { padding-top: 1mm; margin-top: 1mm; font-size: 0.92em; }
+    .rc-block-title { text-align: center; font-weight: 900; margin-bottom: 0.6mm; }
+    .rc-bold-top { border-top: 1px dotted #000; padding-top: 0.6mm; margin-top: 0.6mm; }
+    .rc-note {
+      margin-top: 1.2mm;
+      padding-top: 1mm;
+      font-size: 0.95em;
+      font-weight: 900;
+      white-space: pre-wrap;
+      line-height: 1.3;
+    }
+    .rc-barcode {
+      margin-top: 1.2mm;
+      padding-top: 1mm;
+      text-align: center;
+    }
+    .rc-barcode svg { max-width: 100%; height: auto; }
+    .rc-footer {
+      margin-top: 1.2mm;
+      padding-top: 1mm;
+      text-align: center;
+      font-size: 0.88em;
+      font-weight: 900;
+      white-space: pre-wrap;
+      line-height: 1.3;
+    }
+    /* Forces Xprinter driver to advance past the auto-cutter/tear-bar before slicing */
+    #cutter-feed-tail {
+      height: ${cutterFeedTailMm}mm;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      font-size: 5px;
+      line-height: 1;
+      color: #000000;
+      padding-bottom: 0.5mm;
     }
   </style>
 </head>
 <body>
-  <div id="thermal-print-root">${sourceEl.innerHTML}</div>
+  <div id="thermal-sheet">
+    ${innerHtml}
+    <div id="cutter-feed-tail">.</div>
+  </div>
 </body>
 </html>`;
 
@@ -649,7 +1086,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     iframe.style.left = '-10000px';
     iframe.style.top = '0';
     iframe.style.width = `${paperMm}mm`;
-    iframe.style.height = '200mm';
+    iframe.style.height = '300mm';
     iframe.style.border = '0';
     iframe.style.visibility = 'hidden';
     iframe.style.pointerEvents = 'none';
@@ -671,6 +1108,23 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     const triggerPrint = () => {
       if (printed) return;
       printed = true;
+
+      // Measure actual rendered height and lock @page height to exact millimeters
+      try {
+        const sheet = doc.getElementById('thermal-sheet');
+        const dynStyle = doc.getElementById('dyn-page-style');
+        if (sheet && dynStyle) {
+          const pxHeight = Math.ceil(
+            Math.max(sheet.scrollHeight, sheet.getBoundingClientRect().height)
+          );
+          const heightMm = Math.max(40, Math.ceil((pxHeight * 25.4) / 96) + 2);
+          dynStyle.textContent = `@page { size: ${paperMm}mm ${heightMm}mm; margin: 0; }`;
+          iframe.style.height = `${heightMm}mm`;
+        }
+      } catch {
+        // fallback to default height in dyn-page-style
+      }
+
       const prevTitle = document.title;
       try {
         document.title = '\u200B';
@@ -687,7 +1141,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
 
     const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
     if (fontsReady) {
-      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 600))])
+      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 650))])
         .then(() => setTimeout(triggerPrint, 80))
         .catch(() => setTimeout(triggerPrint, 120));
     } else {
