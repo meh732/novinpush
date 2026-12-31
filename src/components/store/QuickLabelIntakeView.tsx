@@ -22,6 +22,7 @@ import {
   sanitizeBarcodeValue,
 } from '../../utils/productSearch';
 import { BarcodeCameraScannerModal } from '../pos/BarcodeCameraScannerModal';
+import { isTouchDevice } from '../../utils/cameraUtils';
 import {
   ScanLine,
   Camera,
@@ -949,7 +950,11 @@ export const QuickLabelIntakeView: React.FC = () => {
                 <input
                   ref={barcodeRef}
                   type="text"
-                  autoFocus
+                  autoFocus={!isTouchDevice()}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
                   data-kb-enter="native"
                   dir="ltr"
                   value={barcodeInput}

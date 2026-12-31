@@ -21,6 +21,7 @@ import {
   normalizeLookupText,
   sanitizeBarcodeValue,
 } from '../../utils/productSearch';
+import { isTouchDevice } from '../../utils/cameraUtils';
 import {
   Barcode,
   ScanLine,
@@ -596,7 +597,11 @@ export const PosTerminalView: React.FC = () => {
                   <input
                     ref={scanInputRef}
                     type="text"
-                    autoFocus
+                    autoFocus={!isTouchDevice()}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     data-kb-enter="native"
                     value={scanInput}
                     onChange={(e) => setScanInput(e.target.value)}

@@ -3162,11 +3162,23 @@ class UnifiedPostgresEngine {
         let anyDispatched = false;
         const companyName = db.settings?.companyName || 'حسابداری مِه';
 
-        if (botCfg.telegramEnabled && botCfg.telegramBotToken?.trim()) {
-          const ids = String(botCfg.telegramAdminChatIds || '')
+        const normalizeBackupIds = (raw) => {
+          const seen = new Set();
+          String(raw || '')
             .split(/[\n,;]+/)
-            .map((s) => s.trim())
-            .filter(Boolean);
+            .map((s) =>
+              s
+                .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+                .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+                .trim()
+            )
+            .filter(Boolean)
+            .forEach((id) => seen.add(id));
+          return Array.from(seen).slice(0, 3);
+        };
+
+        if (botCfg.telegramEnabled && botCfg.telegramBotToken?.trim()) {
+          const ids = normalizeBackupIds(botCfg.telegramAdminChatIds);
           for (const chatId of ids) {
             await this.dispatchBotBackup({
               platform: 'telegram',
@@ -3181,10 +3193,7 @@ class UnifiedPostgresEngine {
         }
 
         if (botCfg.baleEnabled && botCfg.baleBotToken?.trim()) {
-          const ids = String(botCfg.baleAdminChatIds || '')
-            .split(/[\n,;]+/)
-            .map((s) => s.trim())
-            .filter(Boolean);
+          const ids = normalizeBackupIds(botCfg.baleAdminChatIds);
           for (const chatId of ids) {
             await this.dispatchBotBackup({
               platform: 'bale',

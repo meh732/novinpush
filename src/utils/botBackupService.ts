@@ -27,12 +27,14 @@ export interface BotBackupConfig {
   // Telegram Configuration
   telegramEnabled: boolean;
   telegramBotToken: string; // e.g. 123456:ABC-DEF...
-  telegramAdminChatIds: string; // comma or newline separated chat IDs e.g. 12345678, 87654321
+  telegramAdminChatIds: string; // comma or newline separated chat IDs (up to 3 admins)
+  telegramAdminNames?: [string, string, string];
 
   // Bale Configuration (messenger.bale.ai)
   baleEnabled: boolean;
   baleBotToken: string; // Bale bot token
-  baleAdminChatIds: string; // comma or newline separated Bale chat IDs
+  baleAdminChatIds: string; // comma or newline separated Bale chat IDs (up to 3 admins)
+  baleAdminNames?: [string, string, string];
 
   // Warehouse Group & Customer Dispatch Settings
   telegramWarehouseChatIds?: string;
@@ -155,11 +157,43 @@ export async function uploadCachedBotReportPdf(params: {
   }
 }
 
+export const MAX_BACKUP_ADMINS = 3;
+
+const normalizeAdminDigits = (str: string): string =>
+  String(str || '')
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632));
+
 function parseChatIds(raw?: string): string[] {
-  return String(raw || '')
+  const unique = new Set<string>();
+  String(raw || '')
     .split(/[\n,;]+/)
-    .map((id) => id.trim())
-    .filter(Boolean);
+    .map((id) => normalizeAdminDigits(id).trim())
+    .filter(Boolean)
+    .forEach((id) => unique.add(id));
+  return Array.from(unique);
+}
+
+/**
+ * Splits a comma/newline-separated admin Chat ID string into exactly 3 slot strings
+ * for UI editing, normalizing Persian/Arabic digits and removing duplicates.
+ */
+export function splitAdminSlots(raw?: string): [string, string, string] {
+  const ids = parseChatIds(raw).slice(0, MAX_BACKUP_ADMINS);
+  return [ids[0] || '', ids[1] || '', ids[2] || ''];
+}
+
+/**
+ * Joins up to 3 admin Chat ID slots into a deduplicated comma-separated string
+ * compatible with all backend schedulers and existing configs.
+ */
+export function joinAdminSlots(slots: [string, string, string]): string {
+  const unique = new Set<string>();
+  slots.forEach((s) => {
+    const clean = normalizeAdminDigits(s).trim();
+    if (clean) unique.add(clean);
+  });
+  return Array.from(unique).slice(0, MAX_BACKUP_ADMINS).join(', ');
 }
 
 function escapeHtml(text: string): string {
@@ -273,12 +307,15 @@ export async function dispatchBackupToAllAdmins(
   const results: BotSendResult[] = [];
 
   if (config.telegramEnabled && config.telegramBotToken.trim()) {
-    const tgIds = parseChatIds(config.telegramAdminChatIds);
-    for (const chatId of tgIds) {
+    const tgIds = parseChatIds(config.telegramAdminChatIds).slice(0, MAX_BACKUP_ADMINS);
+    for (let idx = 0; idx < tgIds.length; idx += 1) {
+      const chatId = tgIds[idx];
+      const adminLabel = config.telegramAdminNames?.[idx]?.trim() || `ادمین ${idx + 1}`;
       const res = await sendBackupToTelegram(config.telegramBotToken, chatId, backupJSONString, companyName);
       results.push({
         platform: 'telegram',
         targetChatId: chatId,
+        groupName: adminLabel,
         success: res.success,
         message: res.message,
       });
@@ -286,12 +323,15 @@ export async function dispatchBackupToAllAdmins(
   }
 
   if (config.baleEnabled && config.baleBotToken.trim()) {
-    const baleIds = parseChatIds(config.baleAdminChatIds);
-    for (const chatId of baleIds) {
+    const baleIds = parseChatIds(config.baleAdminChatIds).slice(0, MAX_BACKUP_ADMINS);
+    for (let idx = 0; idx < baleIds.length; idx += 1) {
+      const chatId = baleIds[idx];
+      const adminLabel = config.baleAdminNames?.[idx]?.trim() || `ادمین ${idx + 1}`;
       const res = await sendBackupToBale(config.baleBotToken, chatId, backupJSONString, companyName);
       results.push({
         platform: 'bale',
         targetChatId: chatId,
+        groupName: adminLabel,
         success: res.success,
         message: res.message,
       });

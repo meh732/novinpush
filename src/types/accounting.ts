@@ -315,9 +315,11 @@ export interface CompanySettings {
     telegramEnabled: boolean;
     telegramBotToken: string;
     telegramAdminChatIds: string;
+    telegramAdminNames?: [string, string, string];
     baleEnabled: boolean;
     baleBotToken: string;
     baleAdminChatIds: string;
+    baleAdminNames?: [string, string, string];
     telegramWarehouseChatIds?: string;
     baleWarehouseChatIds?: string;
     warehouseGroups?: BotGroupChannel[];

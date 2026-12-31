@@ -1,8 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import jsQR from 'jsqr';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DispatchOrder, FabricLabel } from '../../types/accounting';
 import { useAccounting } from '../../context/AccountingContext';
 import { getWarehouseFullPath } from '../../utils/warehouseUtils';
+import {
+  attachVideoStream,
+  checkStreamTorchSupported,
+  describeCameraError,
+  getStreamZoomRange,
+  hasMultipleCameras,
+  isTouchDevice,
+  playCameraScanBeep,
+  requestCameraStream,
+  setStreamTorch,
+  setStreamZoom,
+  triggerScanHaptic,
+  useBodyScrollLock,
+  type StreamZoomRange,
+} from '../../utils/cameraUtils';
+import {
+  startVideoScanLoop,
+  type VideoScanLoopController,
+} from '../../utils/mobileBarcodeDecoder';
 import {
   Camera,
   QrCode,
@@ -12,6 +30,11 @@ import {
   ScanLine,
   PackageCheck,
   Trash2,
+  Flashlight,
+  SwitchCamera,
+  Volume2,
+  VolumeX,
+  ZoomIn,
 } from 'lucide-react';
 
 interface QrScannerModalProps {
@@ -25,6 +48,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   onClose,
   onFinalized,
 }) => {
+  useBodyScrollLock(true);
+
   const {
     dispatchOrders,
     fabricLabels,
@@ -42,8 +67,16 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const [manualCode, setManualCode] = useState('');
   const [clerkName, setClerkName] = useState('انباردار شیفت');
   const [warehouseNotes, setWarehouseNotes] = useState('');
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
+  const [zoomRange, setZoomRange] = useState<StreamZoomRange | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const [flashActive, setFlashActive] = useState(false);
   const [scanFeedback, setScanFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -53,100 +86,143 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const lastScannedRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+  const scanLoopRef = useRef<VideoScanLoopController | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const soundRef = useRef(soundEnabled);
+  const flashTimerRef = useRef<number | null>(null);
+  const scanLabelRef = useRef(scanLabelForDispatch);
+  const liveOrderIdRef = useRef(liveOrder.id);
 
-  const stopCamera = () => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+  useEffect(() => {
+    soundRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    scanLabelRef.current = scanLabelForDispatch;
+    liveOrderIdRef.current = liveOrder.id;
+  }, [scanLabelForDispatch, liveOrder.id]);
+
+  useEffect(() => {
+    if (!isTouchDevice()) {
+      manualInputRef.current?.focus();
+    }
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    if (scanLoopRef.current) {
+      scanLoopRef.current.stop();
+      scanLoopRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
     setCameraActive(false);
-  };
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
+    setTorchOn(false);
+    setZoomed(false);
+    setZoomRange(null);
   }, []);
 
-  const handleCodeDetected = (code: string) => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  const handleCodeDetected = useCallback((code: string, fromCamera = false) => {
     const clean = code.trim();
     if (!clean) return;
-    const now = Date.now();
-    if (
-      lastScannedRef.current.code.toLowerCase() === clean.toLowerCase() &&
-      now - lastScannedRef.current.at < 1800
-    ) {
-      return;
-    }
-    lastScannedRef.current = { code: clean, at: now };
-
-    const res = scanLabelForDispatch(liveOrder.id, clean);
+    const res = scanLabelRef.current(liveOrderIdRef.current, clean);
     setScanFeedback({
       type: res.success ? 'success' : 'error',
       text: res.message,
     });
+    if (fromCamera) {
+      setFlashActive(true);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setFlashActive(false);
+      }, 320);
+      triggerScanHaptic(res.success ? 'success' : 'error');
+    }
+    if (soundRef.current) {
+      playCameraScanBeep(res.success ? 'success' : 'error');
+    }
+  }, []);
+
+  const startCamera = useCallback(
+    async (mode: 'environment' | 'user' = facingMode) => {
+      stopCamera();
+      setCameraError(null);
+      try {
+        const stream = await requestCameraStream({ facingMode: mode });
+        if (!mountedRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        setCameraActive(true);
+        setTorchSupported(checkStreamTorchSupported(stream));
+        setZoomRange(getStreamZoomRange(stream));
+        void hasMultipleCameras().then((multi) => {
+          if (mountedRef.current) setCanSwitchCamera(multi);
+        });
+
+        requestAnimationFrame(() => {
+          const video = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!video || !canvas || !mountedRef.current || streamRef.current !== stream) {
+            return;
+          }
+          attachVideoStream(video, stream);
+
+          scanLoopRef.current = startVideoScanLoop({
+            video,
+            canvas,
+            mode: 'both',
+            intervalMs: 95,
+            sameCodeCooldownMs: 1800,
+            confirm1DReads: 2,
+            isActive: () => mountedRef.current && streamRef.current === stream,
+            onDetected: (code) => {
+              handleCodeDetected(code, true);
+            },
+          });
+        });
+      } catch (err) {
+        stopCamera();
+        const info = describeCameraError(err);
+        setCameraError(`${info.title} — ${info.detail}`);
+      }
+    },
+    [facingMode, handleCodeDetected, stopCamera]
+  );
+
+  const handleToggleTorch = async () => {
+    const next = !torchOn;
+    const ok = await setStreamTorch(streamRef.current, next);
+    if (ok) setTorchOn(next);
   };
 
-  const startCamera = async () => {
-    setCameraError(null);
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError(
-        'دسترسی دوربین در این مرورگر در دسترس نیست. از بارکدخوان لیزری یا انتخاب دستی استفاده کنید.'
-      );
-      return;
-    }
+  const handleToggleZoom = async () => {
+    if (!zoomRange) return;
+    const nextZoomed = !zoomed;
+    const target = nextZoomed
+      ? Math.min(zoomRange.max, Math.max(zoomRange.min, 2))
+      : zoomRange.min;
+    const ok = await setStreamZoom(streamRef.current, target);
+    if (ok) setZoomed(nextZoomed);
+  };
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play();
-
-          const scanFrame = () => {
-            const video = videoRef.current;
-            const canvas = canvasRef.current;
-            if (!video || !canvas || !streamRef.current) return;
-
-            if (video.readyState === video.HAVE_ENOUGH_DATA) {
-              canvas.width = video.videoWidth;
-              canvas.height = video.videoHeight;
-              const ctx = canvas.getContext('2d');
-              if (ctx) {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
-                  inversionAttempts: 'dontInvert',
-                });
-                if (decoded && decoded.data) {
-                  handleCodeDetected(decoded.data);
-                }
-              }
-            }
-            rafRef.current = requestAnimationFrame(scanFrame);
-          };
-
-          rafRef.current = requestAnimationFrame(scanFrame);
-        }
-      }, 100);
-    } catch {
-      setCameraError(
-        'امکان باز کردن دوربین وجود ندارد (مجوز دوربین یا HTTPS بررسی شود). می‌توانید از کادر اسکن بارکدخوان یا لیست طاقه‌های موجود استفاده کنید.'
-      );
-      stopCamera();
+  const handleSwitchCamera = () => {
+    const next = facingMode === 'environment' ? 'user' : 'environment';
+    setFacingMode(next);
+    if (cameraActive) {
+      void startCamera(next);
     }
   };
 
@@ -158,8 +234,13 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       type: res.success ? 'success' : 'error',
       text: res.message,
     });
+    if (soundRef.current) {
+      playCameraScanBeep(res.success ? 'success' : 'error');
+    }
     if (res.success) setManualCode('');
-    manualInputRef.current?.focus();
+    if (!isTouchDevice()) {
+      manualInputRef.current?.focus();
+    }
   };
 
   // Matching in-stock labels for quick tap selection
@@ -208,39 +289,50 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-3 z-50 overflow-hidden">
-      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94dvh] flex flex-col border border-[#E5E5DF] overflow-hidden">
+    <div className="fixed inset-0 bg-[#171717]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-3 z-50 overflow-hidden overscroll-contain touch-none">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94dvh] flex flex-col border border-[#E5E5DF] overflow-hidden touch-auto">
         {/* Header — STRICTLY NO PRICES (بیجک بدون فی) */}
-        <div className="px-5 py-4 border-b border-[#EFEFEA] bg-[#FBFBF9] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#ECF5F3] text-[#0F5C52] flex items-center justify-center">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#EFEFEA] bg-[#FBFBF9] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#ECF5F3] text-[#0F5C52] flex items-center justify-center shrink-0">
               <QrCode className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-bold text-sm sm:text-base text-[#171717] flex items-center gap-2 flex-wrap">
                 <span>اسکن بارکدهای بیجک #{liveOrder.dispatchNumber}</span>
                 <span className="text-[10px] px-2 py-0.5 bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] rounded-md font-semibold">
                   بدون فی
                 </span>
               </h3>
-              <p className="text-[11px] text-[#5C5C57] mt-0.5 tabular-nums">
+              <p className="text-[11px] text-[#5C5C57] mt-0.5 tabular-nums truncate">
                 مشتری: {liveOrder.contactName} · تاریخ: {liveOrder.date}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
-            className="p-1.5 text-[#8A8A82] hover:text-[#171717] hover:bg-[#EFEFEA] rounded-lg transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((v) => !v)}
+              title={soundEnabled ? 'قطع صدای بوق' : 'روشن کردن صدای بوق'}
+              className="p-2 text-[#5C5C57] hover:text-[#171717] hover:bg-[#EFEFEA] rounded-lg transition"
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4 text-[#0F5C52]" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopCamera();
+                onClose();
+              }}
+              className="p-2 text-[#8A8A82] hover:text-[#171717] hover:bg-[#EFEFEA] rounded-lg transition"
+              aria-label="بستن"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-xs">
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain flex-1 space-y-4 text-xs pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* Progress Overview */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {liveOrder.lines.map((ln) => (
@@ -295,7 +387,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           {/* Camera + Barcode Gun Input */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="p-4 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-[#171717] flex items-center gap-1.5">
                   <Camera className="w-4 h-4 text-[#0F5C52]" />
                   <span>اسکن با دوربین یا بارکدخوان</span>
@@ -304,18 +396,18 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={stopCamera}
-                    className="px-3 py-1 bg-[#B91C1C] text-white rounded-lg font-semibold text-[11px]"
+                    className="px-3 py-1.5 bg-[#B91C1C] text-white rounded-lg font-semibold text-[11px]"
                   >
                     توقف دوربین
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={startCamera}
+                    onClick={() => void startCamera(facingMode)}
                     className="px-3 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg font-semibold text-[11px] flex items-center gap-1 transition"
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    <span>روشن کردن دوربین QR</span>
+                    <span>روشن کردن دوربین</span>
                   </button>
                 )}
               </div>
@@ -327,35 +419,85 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               )}
 
               {cameraActive && (
-                <div className="relative rounded-xl overflow-hidden bg-[#171717] border border-[#2C2C2A] aspect-video flex items-center justify-center">
+                <div
+                  className={`relative rounded-xl overflow-hidden bg-[#171717] border-2 aspect-[4/3] sm:aspect-video flex items-center justify-center transition-colors ${
+                    flashActive ? 'border-[#22C55E]' : 'border-[#2C2C2A]'
+                  }`}
+                >
                   <video
                     ref={videoRef}
                     playsInline
                     muted
+                    autoPlay
                     className="w-full h-full object-cover"
                   />
                   <canvas ref={canvasRef} className="hidden" />
-                  <div className="absolute inset-0 border-2 border-[#0F5C52] m-6 rounded-xl pointer-events-none" />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div
+                      className={`w-[80%] h-[62%] rounded-xl border-2 shadow-[0_0_0_9999px_rgba(15,23,42,0.42)] relative overflow-hidden ${
+                        flashActive ? 'border-[#22C55E]' : 'border-[#34D399]'
+                      }`}
+                    >
+                      <div className="absolute inset-x-3 top-1/2 -translate-y-1/2 h-0.5 bg-[#34D399]/90" />
+                    </div>
+                  </div>
+                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                    {zoomRange && (
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleZoom()}
+                        className={`px-2 py-1.5 rounded-lg backdrop-blur-sm text-[11px] font-bold flex items-center gap-1 transition ${
+                          zoomed ? 'bg-[#34D399] text-[#06241F]' : 'bg-[#171717]/75 text-white'
+                        }`}
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        <span dir="ltr">{zoomed ? '2×' : '1×'}</span>
+                      </button>
+                    )}
+                    {torchSupported && (
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleTorch()}
+                        className={`p-2 rounded-lg backdrop-blur-sm transition ${
+                          torchOn ? 'bg-amber-400 text-[#171717]' : 'bg-[#171717]/75 text-white'
+                        }`}
+                      >
+                        <Flashlight className="w-4 h-4" />
+                      </button>
+                    )}
+                    {canSwitchCamera && (
+                      <button
+                        type="button"
+                        onClick={handleSwitchCamera}
+                        className="p-2 rounded-lg bg-[#171717]/75 text-white backdrop-blur-sm transition"
+                      >
+                        <SwitchCamera className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
               <form onSubmit={handleManualSubmit} className="flex gap-2">
                 <div className="relative flex-1">
-                  <ScanLine className="w-4 h-4 text-[#8A8A82] absolute right-3 top-2.5" />
+                  <ScanLine className="w-4 h-4 text-[#8A8A82] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     ref={manualInputRef}
                     type="text"
-                    autoFocus
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     value={manualCode}
                     onChange={(e) => setManualCode(e.target.value)}
                     placeholder="کد QR طاقه را اسکن یا تایپ و Enter بزنید..."
                     dir="ltr"
-                    className="ledger-input pr-9 pl-3 py-2 font-mono text-xs"
+                    className="ledger-input pr-9 pl-3 py-2.5 font-mono text-xs"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#171717] hover:bg-[#2C2C2A] text-white rounded-xl font-semibold shrink-0 transition"
+                  className="px-4 py-2.5 bg-[#171717] hover:bg-[#2C2C2A] text-white rounded-xl font-semibold shrink-0 transition"
                 >
                   ثبت اسکن
                 </button>
@@ -366,7 +508,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                 <div className="font-semibold text-[#5C5C57] text-[11px]">
                   طاقه‌ها / کامپکت‌های موجود متناسب با اقلام این بیجک ({matchingAvailableLabels.length}):
                 </div>
-                <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
+                <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5 overscroll-contain">
                   {matchingAvailableLabels.length === 0 ? (
                     <div className="p-3 text-center text-[#8A8A82] bg-white rounded-xl border border-dashed border-[#D4D4CC]">
                       لیبل آزادی برای پارچه‌های این حواله یافت نشد. ابتدا در بخش «لیبل طاقه و کامپکت» ورود بزنید.
@@ -376,7 +518,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       <button
                         key={lbl.id}
                         type="button"
-                        onClick={() => handleCodeDetected(lbl.qrCode)}
+                        onClick={() => handleCodeDetected(lbl.qrCode, false)}
                         className="w-full p-2 bg-white hover:bg-[#ECF5F3] border border-[#E5E5DF] hover:border-[#C6E2DC] rounded-xl flex items-center justify-between gap-2 text-right transition"
                       >
                         <div className="min-w-0">
@@ -418,7 +560,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   </span>
                 </div>
 
-                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5">
+                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5 overscroll-contain">
                   {liveOrder.scannedRolls.length === 0 ? (
                     <div className="p-8 text-center text-[#8A8A82] border border-dashed border-[#E5E5DF] rounded-xl">
                       هنوز طاقه‌ای برای این بیجک اسکن نشده است.

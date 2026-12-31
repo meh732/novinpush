@@ -12,7 +12,7 @@ import {
   matchesProductQuery,
   sanitizeBarcodeValue,
 } from '../../utils/productSearch';
-import { playCameraScanBeep } from '../../utils/cameraUtils';
+import { isTouchDevice, playCameraScanBeep } from '../../utils/cameraUtils';
 import { exportStructuredExcel } from '../../utils/reportExportUtils';
 import {
   ScanLine,
@@ -407,7 +407,11 @@ export const RetailStocktakingView: React.FC = () => {
               <input
                 ref={scanRef}
                 type="text"
-                autoFocus
+                autoFocus={!isTouchDevice()}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 data-kb-enter="native"
                 value={scanInput}
                 onChange={(e) => setScanInput(e.target.value)}

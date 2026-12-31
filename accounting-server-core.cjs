@@ -1269,9 +1269,17 @@ async function setupAccountingServerCore(app, options = {}) {
     }
     try {
       const { platform, botToken, chatId, backupJSONString, companyName, triggerSource } = req.body || {};
+      let resolvedToken = String(botToken || '').trim();
+      if (!resolvedToken || resolvedToken.includes('••')) {
+        const snap = await pgEngine.getDatabaseSnapshot();
+        resolvedToken =
+          platform === 'bale'
+            ? String(snap?.settings?.botBackup?.baleBotToken || '').trim()
+            : String(snap?.settings?.botBackup?.telegramBotToken || '').trim();
+      }
       const result = await pgEngine.dispatchBotBackup({
         platform,
-        botToken,
+        botToken: resolvedToken,
         chatId,
         backupJSONString,
         companyName,

@@ -10,11 +10,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  attachVideoStream,
   checkStreamTorchSupported,
   describeCameraError,
   hasMultipleCameras,
   requestCameraStream,
   setStreamTorch,
+  useBodyScrollLock,
 } from '../../utils/cameraUtils';
 
 interface InAppCameraCaptureModalProps {
@@ -34,6 +36,7 @@ export const InAppCameraCaptureModal: React.FC<InAppCameraCaptureModalProps> = (
   onCapture,
   onClose,
 }) => {
+  useBodyScrollLock(true);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraActive, setCameraActive] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -81,9 +84,7 @@ export const InAppCameraCaptureModal: React.FC<InAppCameraCaptureModalProps> = (
         requestAnimationFrame(() => {
           const video = videoRef.current;
           if (!video) return;
-          video.srcObject = stream;
-          video.setAttribute('playsinline', 'true');
-          void video.play().catch(() => {});
+          attachVideoStream(video, stream);
         });
       } catch (err) {
         if (!mountedRef.current) return;
@@ -140,17 +141,17 @@ export const InAppCameraCaptureModal: React.FC<InAppCameraCaptureModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-[#171717]/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[70] bg-[#171717]/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain touch-none"
       onClick={() => {
         stopCamera();
         onClose();
       }}
     >
       <div
-        className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-lg overflow-hidden"
+        className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 border-b border-[#EFEFEA] bg-[#FBFBF9] flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-[#EFEFEA] bg-[#FBFBF9] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#ECF5F3] text-[#0F5C52] flex items-center justify-center shrink-0">
               <Camera className="w-4 h-4" />
@@ -166,13 +167,13 @@ export const InAppCameraCaptureModal: React.FC<InAppCameraCaptureModalProps> = (
               stopCamera();
               onClose();
             }}
-            className="p-1.5 text-[#8A8A82] hover:text-[#171717] hover:bg-[#EFEFEA] rounded-lg transition"
+            className="p-2 text-[#8A8A82] hover:text-[#171717] hover:bg-[#EFEFEA] rounded-lg transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-3 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]">
           {previewDataUrl ? (
             <div className="space-y-3">
               <div className="relative rounded-xl overflow-hidden bg-[#171717] border border-[#E5E5DF] aspect-[4/3]">

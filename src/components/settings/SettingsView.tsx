@@ -33,7 +33,8 @@ import {
   FolderOpen,
   Network,
   Trash2,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import { BackupManagerModal } from '../backup/BackupManagerModal';
 import { YearEndClosingModal } from '../yearEnd/YearEndClosingModal';
@@ -43,6 +44,7 @@ import { TwoStepDataWipeModal } from './TwoStepDataWipeModal';
 import { useAuth } from '../../context/AuthContext';
 import type { ElectronServerStatus } from '../../vite-env';
 import type { BotGroupChannel } from '../../types/accounting';
+import { joinAdminSlots, splitAdminSlots } from '../../utils/botBackupService';
 
 export const SettingsView: React.FC = () => {
   const { currentUser } = useAuth();
@@ -124,11 +126,25 @@ export const SettingsView: React.FC = () => {
   const [botIntervalHours, setBotIntervalHours] = useState(settings.botBackup?.intervalHours || 6);
   const [telegramEnabled, setTelegramEnabled] = useState(settings.botBackup?.telegramEnabled || false);
   const [telegramBotToken, setTelegramBotToken] = useState(settings.botBackup?.telegramBotToken || '');
-  const [telegramAdminChatIds, setTelegramAdminChatIds] = useState(settings.botBackup?.telegramAdminChatIds || '');
+  const [telegramAdminSlots, setTelegramAdminSlots] = useState<[string, string, string]>(() =>
+    splitAdminSlots(settings.botBackup?.telegramAdminChatIds)
+  );
+  const [telegramAdminNames, setTelegramAdminNames] = useState<[string, string, string]>(() => [
+    settings.botBackup?.telegramAdminNames?.[0] || '',
+    settings.botBackup?.telegramAdminNames?.[1] || '',
+    settings.botBackup?.telegramAdminNames?.[2] || '',
+  ]);
   const [telegramWarehouseChatIds, setTelegramWarehouseChatIds] = useState(settings.botBackup?.telegramWarehouseChatIds || '');
   const [baleEnabled, setBaleEnabled] = useState(settings.botBackup?.baleEnabled || false);
   const [baleBotToken, setBaleBotToken] = useState(settings.botBackup?.baleBotToken || '');
-  const [baleAdminChatIds, setBaleAdminChatIds] = useState(settings.botBackup?.baleAdminChatIds || '');
+  const [baleAdminSlots, setBaleAdminSlots] = useState<[string, string, string]>(() =>
+    splitAdminSlots(settings.botBackup?.baleAdminChatIds)
+  );
+  const [baleAdminNames, setBaleAdminNames] = useState<[string, string, string]>(() => [
+    settings.botBackup?.baleAdminNames?.[0] || '',
+    settings.botBackup?.baleAdminNames?.[1] || '',
+    settings.botBackup?.baleAdminNames?.[2] || '',
+  ]);
   const [baleWarehouseChatIds, setBaleWarehouseChatIds] = useState(settings.botBackup?.baleWarehouseChatIds || '');
   const [autoSendBijakToWarehouseBot, setAutoSendBijakToWarehouseBot] = useState(
     settings.botBackup?.autoSendBijakToWarehouseBot ?? true
@@ -163,7 +179,7 @@ export const SettingsView: React.FC = () => {
     settings.botBackup?.requireCustomerMobileVerification ?? true
   );
   const [isSendingBotTest, setIsSendingBotTest] = useState(false);
-  const [botTestResults, setBotTestResults] = useState<Array<{ platform: string; targetChatId: string; success: boolean; message?: string }> | null>(null);
+  const [botTestResults, setBotTestResults] = useState<Array<{ platform: string; targetChatId: string; groupName?: string; success: boolean; message?: string }> | null>(null);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
@@ -207,11 +223,21 @@ export const SettingsView: React.FC = () => {
     setBotIntervalHours(settings.botBackup?.intervalHours || 6);
     setTelegramEnabled(settings.botBackup?.telegramEnabled || false);
     setTelegramBotToken(settings.botBackup?.telegramBotToken || '');
-    setTelegramAdminChatIds(settings.botBackup?.telegramAdminChatIds || '');
+    setTelegramAdminSlots(splitAdminSlots(settings.botBackup?.telegramAdminChatIds));
+    setTelegramAdminNames([
+      settings.botBackup?.telegramAdminNames?.[0] || '',
+      settings.botBackup?.telegramAdminNames?.[1] || '',
+      settings.botBackup?.telegramAdminNames?.[2] || '',
+    ]);
     setTelegramWarehouseChatIds(settings.botBackup?.telegramWarehouseChatIds || '');
     setBaleEnabled(settings.botBackup?.baleEnabled || false);
     setBaleBotToken(settings.botBackup?.baleBotToken || '');
-    setBaleAdminChatIds(settings.botBackup?.baleAdminChatIds || '');
+    setBaleAdminSlots(splitAdminSlots(settings.botBackup?.baleAdminChatIds));
+    setBaleAdminNames([
+      settings.botBackup?.baleAdminNames?.[0] || '',
+      settings.botBackup?.baleAdminNames?.[1] || '',
+      settings.botBackup?.baleAdminNames?.[2] || '',
+    ]);
     setBaleWarehouseChatIds(settings.botBackup?.baleWarehouseChatIds || '');
     setAutoSendBijakToWarehouseBot(settings.botBackup?.autoSendBijakToWarehouseBot ?? true);
     setAutoSendFinalizedExitToFactoryBot(settings.botBackup?.autoSendFinalizedExitToFactoryBot ?? true);
@@ -246,11 +272,21 @@ export const SettingsView: React.FC = () => {
     intervalHours: Number(botIntervalHours) || 6,
     telegramEnabled,
     telegramBotToken,
-    telegramAdminChatIds,
+    telegramAdminChatIds: joinAdminSlots(telegramAdminSlots),
+    telegramAdminNames: [
+      telegramAdminNames[0].trim(),
+      telegramAdminNames[1].trim(),
+      telegramAdminNames[2].trim(),
+    ] as [string, string, string],
     telegramWarehouseChatIds,
     baleEnabled,
     baleBotToken,
-    baleAdminChatIds,
+    baleAdminChatIds: joinAdminSlots(baleAdminSlots),
+    baleAdminNames: [
+      baleAdminNames[0].trim(),
+      baleAdminNames[1].trim(),
+      baleAdminNames[2].trim(),
+    ] as [string, string, string],
     baleWarehouseChatIds,
     warehouseGroups,
     autoSendBijakToWarehouseBot,
@@ -941,7 +977,8 @@ export const SettingsView: React.FC = () => {
                             {r.success ? '✓' : '✗'}
                           </span>
                           <span>
-                            {r.platform === 'telegram' ? 'ربات تلگرام' : 'ربات بله'} (چت: {r.targetChatId})
+                            {r.platform === 'telegram' ? 'ربات تلگرام' : 'ربات بله'}
+                            {r.groupName ? ` · ${r.groupName}` : ''} (چت: {r.targetChatId})
                           </span>
                         </span>
                         <span className={r.success ? 'text-[#15803D]' : 'text-[#B91C1C]'}>
@@ -985,16 +1022,65 @@ export const SettingsView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="ledger-label">شناسه عددی چت ادمین‌ها (جهت بکاپ)</label>
-                      <textarea
-                        rows={2}
-                        value={telegramAdminChatIds}
-                        onChange={(e) => setTelegramAdminChatIds(e.target.value)}
-                        placeholder="مثال: 123456789, 987654321"
-                        disabled={!telegramEnabled}
-                        className="ledger-input disabled:bg-[#F7F7F5] font-mono text-left text-xs"
-                      />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="ledger-label mb-0">ادمین‌های دریافت بکاپ خودکار (حداکثر ۳ نفر)</label>
+                        <span className="text-[10px] font-semibold text-[#0F5C52] bg-[#ECF5F3] px-2 py-0.5 rounded-md tabular-nums whitespace-nowrap">
+                          {telegramAdminSlots.filter((s) => s.trim()).length} از ۳
+                        </span>
+                      </div>
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                          <span className="col-span-1 text-[11px] font-bold text-[#8A8A82] text-center tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={telegramAdminNames[idx]}
+                            onChange={(e) => {
+                              const next: [string, string, string] = [...telegramAdminNames] as [string, string, string];
+                              next[idx] = e.target.value;
+                              setTelegramAdminNames(next);
+                            }}
+                            placeholder={idx === 0 ? 'نام (مثلاً مدیر)' : idx === 1 ? 'نام (مثلاً حسابدار)' : 'نام ادمین ۳'}
+                            disabled={!telegramEnabled}
+                            className="col-span-4 ledger-input disabled:bg-[#F7F7F5] text-xs py-1.5"
+                          />
+                          <div className="col-span-7 relative">
+                            <input
+                              type="text"
+                              dir="ltr"
+                              autoComplete="off"
+                              value={telegramAdminSlots[idx]}
+                              onChange={(e) => {
+                                const next: [string, string, string] = [...telegramAdminSlots] as [string, string, string];
+                                next[idx] = e.target.value;
+                                setTelegramAdminSlots(next);
+                              }}
+                              placeholder="Chat ID عددی"
+                              disabled={!telegramEnabled}
+                              className="ledger-input disabled:bg-[#F7F7F5] font-mono text-left text-xs py-1.5 pl-7"
+                            />
+                            {telegramEnabled && (telegramAdminSlots[idx] || telegramAdminNames[idx]) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextIds: [string, string, string] = [...telegramAdminSlots] as [string, string, string];
+                                  const nextNames: [string, string, string] = [...telegramAdminNames] as [string, string, string];
+                                  nextIds[idx] = '';
+                                  nextNames[idx] = '';
+                                  setTelegramAdminSlots(nextIds);
+                                  setTelegramAdminNames(nextNames);
+                                }}
+                                title="پاک کردن این ادمین"
+                                className="absolute left-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[#8A8A82] hover:text-[#B91C1C] transition"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
                     </div>
 
                     <div>
@@ -1043,16 +1129,65 @@ export const SettingsView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="ledger-label">شناسه چت ادمین‌های بله (جهت بکاپ)</label>
-                      <textarea
-                        rows={2}
-                        value={baleAdminChatIds}
-                        onChange={(e) => setBaleAdminChatIds(e.target.value)}
-                        placeholder="مثال: 123456789, 987654321"
-                        disabled={!baleEnabled}
-                        className="ledger-input disabled:bg-[#F7F7F5] font-mono text-left text-xs"
-                      />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="ledger-label mb-0">ادمین‌های دریافت بکاپ خودکار بله (حداکثر ۳ نفر)</label>
+                        <span className="text-[10px] font-semibold text-[#0F5C52] bg-[#ECF5F3] px-2 py-0.5 rounded-md tabular-nums whitespace-nowrap">
+                          {baleAdminSlots.filter((s) => s.trim()).length} از ۳
+                        </span>
+                      </div>
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                          <span className="col-span-1 text-[11px] font-bold text-[#8A8A82] text-center tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={baleAdminNames[idx]}
+                            onChange={(e) => {
+                              const next: [string, string, string] = [...baleAdminNames] as [string, string, string];
+                              next[idx] = e.target.value;
+                              setBaleAdminNames(next);
+                            }}
+                            placeholder={idx === 0 ? 'نام (مثلاً مدیر)' : idx === 1 ? 'نام (مثلاً حسابدار)' : 'نام ادمین ۳'}
+                            disabled={!baleEnabled}
+                            className="col-span-4 ledger-input disabled:bg-[#F7F7F5] text-xs py-1.5"
+                          />
+                          <div className="col-span-7 relative">
+                            <input
+                              type="text"
+                              dir="ltr"
+                              autoComplete="off"
+                              value={baleAdminSlots[idx]}
+                              onChange={(e) => {
+                                const next: [string, string, string] = [...baleAdminSlots] as [string, string, string];
+                                next[idx] = e.target.value;
+                                setBaleAdminSlots(next);
+                              }}
+                              placeholder="Chat ID عددی"
+                              disabled={!baleEnabled}
+                              className="ledger-input disabled:bg-[#F7F7F5] font-mono text-left text-xs py-1.5 pl-7"
+                            />
+                            {baleEnabled && (baleAdminSlots[idx] || baleAdminNames[idx]) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextIds: [string, string, string] = [...baleAdminSlots] as [string, string, string];
+                                  const nextNames: [string, string, string] = [...baleAdminNames] as [string, string, string];
+                                  nextIds[idx] = '';
+                                  nextNames[idx] = '';
+                                  setBaleAdminSlots(nextIds);
+                                  setBaleAdminNames(nextNames);
+                                }}
+                                title="پاک کردن این ادمین"
+                                className="absolute left-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[#8A8A82] hover:text-[#B91C1C] transition"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
                     </div>
 
                     <div>

@@ -5400,9 +5400,11 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         telegramEnabled: config.telegramEnabled,
         telegramBotToken: config.telegramBotToken,
         telegramAdminChatIds: config.telegramAdminChatIds,
+        telegramAdminNames: config.telegramAdminNames,
         baleEnabled: config.baleEnabled,
         baleBotToken: config.baleBotToken,
         baleAdminChatIds: config.baleAdminChatIds,
+        baleAdminNames: config.baleAdminNames,
       },
       payload,
       settings.companyName || 'حسابداری مِه'
