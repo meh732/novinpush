@@ -39,7 +39,7 @@ export const ThermalReceiptDesignerView: React.FC = () => {
     receiptShowCustomerName: storePrint.receiptShowCustomerName !== false,
     receiptShowPaymentDetails: storePrint.receiptShowPaymentDetails !== false,
     showCashierOnReceipt: storePrint.showCashierOnReceipt !== false,
-    showBarcodeOnReceipt: storePrint.showBarcodeOnReceipt !== false,
+    showBarcodeOnReceipt: storePrint.showBarcodeOnReceipt === true,
     autoPrintReceiptOnPosSale: storePrint.autoPrintReceiptOnPosSale !== false,
   }));
 
@@ -195,7 +195,7 @@ export const ThermalReceiptDesignerView: React.FC = () => {
       receiptShowCustomerName: true,
       receiptShowPaymentDetails: true,
       showCashierOnReceipt: true,
-      showBarcodeOnReceipt: true,
+      showBarcodeOnReceipt: false,
       autoPrintReceiptOnPosSale: true,
     });
   };

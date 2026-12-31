@@ -58,7 +58,7 @@ export const defaultCompanySettings: CompanySettings = {
     receiptPhone: '',
     receiptFooterMessage: 'با تشکر از خرید شما · تعویض کالا تا ۴۸ ساعت با ارائه فیش و اتیکت سالم',
     showCashierOnReceipt: true,
-    showBarcodeOnReceipt: true,
+    showBarcodeOnReceipt: false,
     autoPrintReceiptOnPosSale: true,
     tagPresetMode: 'thermal_3up_32x22',
     tagColsPerRow: 3,

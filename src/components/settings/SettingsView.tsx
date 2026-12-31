@@ -169,7 +169,7 @@ export const SettingsView: React.FC = () => {
     settings.storePrint?.showCashierOnReceipt ?? true
   );
   const [showBarcodeOnReceipt, setShowBarcodeOnReceipt] = useState(
-    settings.storePrint?.showBarcodeOnReceipt ?? true
+    settings.storePrint?.showBarcodeOnReceipt ?? false
   );
   // Garment Barcode Label Roll Dimensions (POSTEK 3-across defaults)
   const initialTagSettings = resolveTagPrintSettings(settings.storePrint);
@@ -336,7 +336,7 @@ export const SettingsView: React.FC = () => {
     );
     setAutoOpenReceiptPrint(settings.storePrint?.autoOpenReceiptPrint ?? true);
     setShowCashierOnReceipt(settings.storePrint?.showCashierOnReceipt ?? true);
-    setShowBarcodeOnReceipt(settings.storePrint?.showBarcodeOnReceipt ?? true);
+    setShowBarcodeOnReceipt(settings.storePrint?.showBarcodeOnReceipt ?? false);
     const resolvedTags = resolveTagPrintSettings(settings.storePrint);
     setTagPresetMode(resolvedTags.presetMode);
     setTagColsPerRow(resolvedTags.colsPerRow);

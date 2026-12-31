@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Save,
   CheckCircle2,
+  MessageSquarePlus,
 } from 'lucide-react';
 
 interface ThermalReceiptPaperProps {
@@ -22,6 +23,7 @@ interface ThermalReceiptPaperProps {
   closingReport?: CashRegisterClosing | null;
   settings: CompanySettings;
   draftPrint?: StorePrintSettings;
+  extraNote?: string;
   elementId?: string;
 }
 
@@ -30,6 +32,7 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
   closingReport,
   settings,
   draftPrint,
+  extraNote,
   elementId = 'thermal-80mm-receipt',
 }) => {
   const barcodeSvgRef = useRef<SVGSVGElement | null>(null);
@@ -39,7 +42,7 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
   };
 
   const paperWidthMm = storePrint.receiptPaperWidthMm === 58 ? 58 : 80;
-  const fontSizeMode = storePrint.receiptFontSize || 'md';
+  const fontSizeMode = storePrint.receiptFontSize || 'sm';
   const headerAlign = storePrint.receiptHeaderAlign || 'center';
   const dividerStyle = storePrint.receiptDividerStyle || 'dashed';
   const showBorder = Boolean(storePrint.receiptShowBorder);
@@ -47,7 +50,8 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
   const showCashier = storePrint.showCashierOnReceipt !== false;
   const showItemCode = storePrint.receiptShowItemCode !== false;
   const showPaymentDetails = storePrint.receiptShowPaymentDetails !== false;
-  const showBarcode = storePrint.showBarcodeOnReceipt !== false;
+  // Default OFF per user request (thermal receipts stay compact without bottom barcode)
+  const showBarcode = storePrint.showBarcodeOnReceipt === true;
 
   useEffect(() => {
     if (!invoice || !showBarcode || !barcodeSvgRef.current) return;
@@ -55,11 +59,11 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       const codeValue = `INV${invoice.invoiceNumber}`;
       JsBarcode(barcodeSvgRef.current, codeValue, {
         format: 'CODE128',
-        width: paperWidthMm === 58 ? 1.2 : 1.5,
-        height: paperWidthMm === 58 ? 30 : 36,
+        width: paperWidthMm === 58 ? 1.1 : 1.35,
+        height: paperWidthMm === 58 ? 24 : 28,
         displayValue: true,
-        fontSize: paperWidthMm === 58 ? 10 : 11,
-        margin: 4,
+        fontSize: paperWidthMm === 58 ? 9 : 10,
+        margin: 2,
         background: '#ffffff',
         lineColor: '#000000',
       });
@@ -89,28 +93,30 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
   const footerNote =
     storePrint.receiptFooterMessage?.trim() ||
     settings.invoiceFooterNote ||
-    'با تشکر از خرید شما · تعویض کالا تا ۴۸ ساعت با ارائه فیش و اتیکت سالم';
+    '';
+  const customExtraNote = (extraNote || '').trim();
 
+  // Pure solid black dividers so thermal heads never produce faint speckles
   const dividerClass =
     dividerStyle === 'solid'
-      ? 'border-solid border-[#222222]'
+      ? 'border-solid border-black'
       : dividerStyle === 'dotted'
-      ? 'border-dotted border-[#888888]'
-      : 'border-dashed border-[#A8A8A0]';
+      ? 'border-dotted border-black'
+      : 'border-dashed border-black';
 
   const baseTextSize =
-    fontSizeMode === 'sm'
-      ? 'text-[10px]'
-      : fontSizeMode === 'lg'
-      ? 'text-[12px]'
-      : 'text-[11px]';
+    fontSizeMode === 'lg'
+      ? 'text-[11.5px]'
+      : fontSizeMode === 'md'
+      ? 'text-[10.5px]'
+      : 'text-[9.5px]';
 
   const titleTextSize =
-    fontSizeMode === 'sm'
-      ? 'text-[13px]'
-      : fontSizeMode === 'lg'
-      ? 'text-[16px]'
-      : 'text-[14px]';
+    fontSizeMode === 'lg'
+      ? 'text-[15px]'
+      : fontSizeMode === 'md'
+      ? 'text-[13.5px]'
+      : 'text-[12.5px]';
 
   const cashTotal = invoice
     ? invoice.settlement.cashPayments.reduce((s, c) => s + (Number(c.amount) || 0), 0)
@@ -136,105 +142,105 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       ? 'رسید تعویض پوشاک'
       : invoice.type === 'sales_return'
       ? 'رسید مرجوعی کالا'
-      : 'فیش فروش فروشگاه'
-    : 'گزارش بستن صندوق روزانه (Z-Report)';
+      : 'فیش فروش'
+    : 'گزارش بستن صندوق روزانه';
 
   return (
     <div
       id={elementId}
       dir="rtl"
       className={`${
-        paperWidthMm === 58 ? 'w-[224px]' : 'w-[302px]'
+        paperWidthMm === 58 ? 'w-[200px]' : 'w-[272px]'
       } bg-white ${
-        showBorder ? 'border-2 border-[#111111]' : 'border border-dashed border-[#D4D4CC]'
-      } rounded-lg p-3.5 text-[#111111] ${baseTextSize} leading-relaxed shadow-xs transition-all`}
+        showBorder ? 'border-2 border-black' : 'border border-dashed border-black/40'
+      } rounded-md px-2.5 py-2 text-black font-semibold ${baseTextSize} leading-tight shadow-xs transition-all`}
     >
-      {/* Header */}
+      {/* Compact High-Contrast Header */}
       <div
         className={`${
           headerAlign === 'right' ? 'text-right' : 'text-center'
-        } border-b ${dividerClass} pb-2.5 mb-2.5`}
+        } border-b ${dividerClass} pb-1 mb-1`}
       >
-        <div className={`${titleTextSize} font-extrabold tracking-tight`}>{storeTitle}</div>
+        <div className={`${titleTextSize} font-extrabold text-black`}>{storeTitle}</div>
         {storeSubtitle && (
-          <div className="text-[10px] font-medium text-[#333333] mt-0.5">{storeSubtitle}</div>
+          <div className="text-[9.5px] font-bold text-black mt-0.5">{storeSubtitle}</div>
         )}
         {storeAddress && (
-          <div className="text-[9.5px] text-[#444444] mt-0.5">{storeAddress}</div>
+          <div className="text-[9px] font-semibold text-black mt-0.5">{storeAddress}</div>
         )}
         {(storePhone || storeSocial) && (
-          <div className="text-[9.5px] text-[#333333] tabular-nums mt-0.5 flex flex-wrap gap-x-2 justify-center">
+          <div className="text-[9px] font-bold text-black tabular-nums mt-0.5 flex flex-wrap gap-x-2 justify-center">
             {storePhone && <span>تلفن: {toPersianDigits(storePhone)}</span>}
             {storeSocial && <span dir="ltr">{storeSocial}</span>}
           </div>
         )}
-        <div
-          className={`mt-1.5 pt-1 border-t ${dividerClass} font-bold text-[11.5px] text-center`}
-        >
+        <div className="mt-1 pt-0.5 border-t border-black font-extrabold text-[10.5px] text-center text-black">
           {docTitle}
         </div>
       </div>
 
       {invoice && (
         <>
-          {/* Meta info */}
-          <div className={`space-y-1 border-b ${dividerClass} pb-2 mb-2 tabular-nums`}>
-            <div className="flex justify-between">
-              <span className="text-[#555555]">شماره فیش:</span>
-              <span className="font-bold">#{toPersianDigits(invoice.invoiceNumber)}</span>
+          {/* Compact Meta Grid (2 columns -> saves vertical height) */}
+          <div className={`grid grid-cols-2 gap-x-2 gap-y-0.5 border-b ${dividerClass} pb-1 mb-1 text-[9.5px] tabular-nums text-black`}>
+            <div className="flex justify-between gap-1">
+              <span className="font-bold">شماره:</span>
+              <span className="font-extrabold">#{toPersianDigits(invoice.invoiceNumber)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[#555555]">تاریخ:</span>
-              <span>{toPersianDigits(invoice.date)}</span>
+            <div className="flex justify-between gap-1">
+              <span className="font-bold">تاریخ:</span>
+              <span className="font-bold">{toPersianDigits(invoice.date)}</span>
             </div>
             {showCustomerName && (
-              <div className="flex justify-between">
-                <span className="text-[#555555]">مشتری:</span>
-                <span className="font-medium truncate max-w-[165px]">{invoice.contactName}</span>
+              <div className="col-span-2 flex justify-between gap-1">
+                <span className="font-bold shrink-0">مشتری:</span>
+                <span className="font-bold truncate">{invoice.contactName}</span>
               </div>
             )}
             {showCashier && invoice.cashierName && (
-              <div className="flex justify-between">
-                <span className="text-[#555555]">فروشنده:</span>
-                <span className="font-medium">{invoice.cashierName}</span>
+              <div className="col-span-2 flex justify-between gap-1">
+                <span className="font-bold shrink-0">فروشنده:</span>
+                <span className="font-bold truncate">{invoice.cashierName}</span>
               </div>
             )}
             {invoice.relatedInvoiceNumber && (
-              <div className="flex justify-between">
-                <span className="text-[#555555]">عطف به فیش:</span>
-                <span className="font-semibold">
+              <div className="col-span-2 flex justify-between gap-1">
+                <span className="font-bold">عطف به فیش:</span>
+                <span className="font-extrabold">
                   #{toPersianDigits(invoice.relatedInvoiceNumber)}
                 </span>
               </div>
             )}
           </div>
 
-          {/* Items Table */}
-          <table className="w-full border-collapse mb-2 tabular-nums">
+          {/* Compact High-Contrast Items Table */}
+          <table className="w-full border-collapse mb-1 tabular-nums text-black">
             <thead>
-              <tr className="border-b border-[#111111] text-[10px]">
-                <th className="text-right py-1 font-bold">شرح کالا</th>
-                <th className="text-center py-1 font-bold w-8">تعداد</th>
-                <th className="text-left py-1 font-bold">مبلغ ({settings.currency})</th>
+              <tr className="border-b border-black text-[9.5px]">
+                <th className="text-right py-0.5 font-extrabold">کالا</th>
+                <th className="text-center py-0.5 font-extrabold w-7">تعد</th>
+                <th className="text-left py-0.5 font-extrabold">مبلغ ({settings.currency})</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-dotted divide-[#D4D4CC]">
+            <tbody className="divide-y divide-dotted divide-black">
               {invoice.items.map((item) => (
                 <tr key={item.id}>
-                  <td className="py-1.5 pl-1 align-top">
-                    <div className="font-semibold leading-snug">{item.productTitle}</div>
-                    <div className="text-[9.5px] text-[#555555]">
-                      {showItemCode && item.productCode ? `کد: ${item.productCode} · ` : ''}
+                  <td className="py-1 pl-1 align-top">
+                    <div className="font-extrabold leading-tight text-black">
+                      {item.productTitle}
+                    </div>
+                    <div className="text-[8.5px] font-bold text-black mt-0.5">
+                      {showItemCode && item.productCode ? `${item.productCode} · ` : ''}
                       فی: {formatCurrency(item.unitPrice, '')}
                       {item.discountAmount > 0
                         ? ` · تخفیف: ${formatCurrency(item.discountAmount, '')}`
                         : ''}
                     </div>
                   </td>
-                  <td className="py-1.5 text-center align-top font-bold">
+                  <td className="py-1 text-center align-top font-extrabold text-black">
                     {toPersianDigits(item.quantity)}
                   </td>
-                  <td className="py-1.5 text-left align-top font-bold whitespace-nowrap">
+                  <td className="py-1 text-left align-top font-extrabold whitespace-nowrap text-black">
                     {formatCurrency(item.totalPrice, '')}
                   </td>
                 </tr>
@@ -242,18 +248,17 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
             </tbody>
           </table>
 
-          {/* Totals */}
-          <div className={`border-t ${dividerClass} pt-2 space-y-1 tabular-nums`}>
-            <div className="flex justify-between">
-              <span>جمع کل اقلام:</span>
+          {/* Compact Totals */}
+          <div className={`border-t ${dividerClass} pt-1 space-y-0.5 tabular-nums text-black`}>
+            <div className="flex justify-between font-bold text-[9.5px]">
+              <span>جمع اقلام:</span>
               <span>{formatCurrency(invoice.subTotal, settings.currency)}</span>
             </div>
             {(invoice.totalItemsDiscount > 0 || invoice.totalInvoiceDiscount > 0) && (
-              <div className="flex justify-between font-semibold">
-                <span>جمع تخفیف:</span>
+              <div className="flex justify-between font-extrabold text-[9.5px]">
+                <span>تخفیف:</span>
                 <span>
-                  -
-                  {formatCurrency(
+                  -{formatCurrency(
                     invoice.totalItemsDiscount + invoice.totalInvoiceDiscount,
                     settings.currency
                   )}
@@ -261,12 +266,12 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
               </div>
             )}
             {invoice.totalTax > 0 && (
-              <div className="flex justify-between">
-                <span>مالیات بر ارزش افزوده:</span>
+              <div className="flex justify-between font-bold text-[9.5px]">
+                <span>مالیات:</span>
                 <span>{formatCurrency(invoice.totalTax, settings.currency)}</span>
               </div>
             )}
-            <div className="flex justify-between text-[13px] font-extrabold pt-1.5 mt-1 border-t border-[#111111]">
+            <div className="flex justify-between text-[12px] font-extrabold pt-1 mt-0.5 border-t border-black text-black">
               <span>{invoice.type === 'sales_return' ? 'مبلغ مرجوعی:' : 'قابل پرداخت:'}</span>
               <span>{formatCurrency(invoice.grandTotal, settings.currency)}</span>
             </div>
@@ -274,21 +279,19 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
 
           {/* Exchange Summary if applicable */}
           {invoice.exchangeSummary && (
-            <div
-              className={`mt-2 pt-2 border-t ${dividerClass} space-y-1 tabular-nums bg-[#F7F7F5] p-2 rounded`}
-            >
-              <div className="font-bold text-center mb-1">خلاصه تسویه تعویض</div>
-              <div className="flex justify-between">
-                <span>ارزش کالای برگشتی:</span>
+            <div className={`mt-1 pt-1 border-t ${dividerClass} space-y-0.5 tabular-nums text-black text-[9.5px]`}>
+              <div className="font-extrabold text-center">خلاصه تسویه تعویض</div>
+              <div className="flex justify-between font-bold">
+                <span>کالای برگشتی:</span>
                 <span>
                   {formatCurrency(invoice.exchangeSummary.returnedTotal, settings.currency)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span>ارزش کالای جدید:</span>
+              <div className="flex justify-between font-bold">
+                <span>کالای جدید:</span>
                 <span>{formatCurrency(invoice.exchangeSummary.newTotal, settings.currency)}</span>
               </div>
-              <div className="flex justify-between font-extrabold border-t border-dotted border-[#B8B8AF] pt-1">
+              <div className="flex justify-between font-extrabold border-t border-dotted border-black pt-0.5">
                 <span>
                   {invoice.exchangeSummary.netDifference > 0
                     ? 'مابه‌التفاوت دریافتی:'
@@ -307,69 +310,80 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
           )}
 
           {/* Payment breakdown */}
-          {showPaymentDetails && (
-            <div className={`mt-2 pt-2 border-t ${dividerClass} text-[10px] space-y-0.5 tabular-nums`}>
-              {posTotal > 0 && (
-                <div className="flex justify-between">
-                  <span>کارتخوان (POS):</span>
-                  <span className="font-semibold">
-                    {formatCurrency(posTotal, settings.currency)}
-                  </span>
-                </div>
-              )}
-              {cardToCardTotal > 0 && (
-                <div className="flex justify-between">
-                  <span>کارت‌به‌کارت:</span>
-                  <span className="font-semibold">
-                    {formatCurrency(cardToCardTotal, settings.currency)}
-                  </span>
-                </div>
-              )}
-              {cashTotal > 0 && (
-                <div className="flex justify-between">
-                  <span>پرداخت نقدی:</span>
-                  <span className="font-semibold">
-                    {formatCurrency(cashTotal, settings.currency)}
-                  </span>
-                </div>
-              )}
-              {torobPayTotal > 0 && (
-                <div className="flex justify-between font-bold">
-                  <span>
-                    ترب‌پی{invoice?.settlement.torobPayTrackingCode ? ` (${invoice.settlement.torobPayTrackingCode})` : ''}:
-                  </span>
-                  <span>{formatCurrency(torobPayTotal, settings.currency)}</span>
-                </div>
-              )}
-              {chequeTotal > 0 && (
-                <div className="flex justify-between">
-                  <span>چک:</span>
-                  <span className="font-semibold">
-                    {formatCurrency(chequeTotal, settings.currency)}
-                  </span>
-                </div>
-              )}
-              {creditTotal > 0 && (
-                <div className="flex justify-between font-bold">
-                  <span>مانده در حساب (نسیه):</span>
-                  <span>{formatCurrency(creditTotal, settings.currency)}</span>
-                </div>
-              )}
+          {showPaymentDetails &&
+            (posTotal > 0 ||
+              cardToCardTotal > 0 ||
+              cashTotal > 0 ||
+              torobPayTotal > 0 ||
+              chequeTotal > 0 ||
+              creditTotal > 0) && (
+              <div className={`mt-1 pt-1 border-t ${dividerClass} text-[9.5px] space-y-0.5 tabular-nums text-black`}>
+                {posTotal > 0 && (
+                  <div className="flex justify-between font-bold">
+                    <span>کارتخوان (POS):</span>
+                    <span className="font-extrabold">
+                      {formatCurrency(posTotal, settings.currency)}
+                    </span>
+                  </div>
+                )}
+                {cardToCardTotal > 0 && (
+                  <div className="flex justify-between font-bold">
+                    <span>کارت‌به‌کارت:</span>
+                    <span className="font-extrabold">
+                      {formatCurrency(cardToCardTotal, settings.currency)}
+                    </span>
+                  </div>
+                )}
+                {cashTotal > 0 && (
+                  <div className="flex justify-between font-bold">
+                    <span>نقدی:</span>
+                    <span className="font-extrabold">
+                      {formatCurrency(cashTotal, settings.currency)}
+                    </span>
+                  </div>
+                )}
+                {torobPayTotal > 0 && (
+                  <div className="flex justify-between font-extrabold">
+                    <span>
+                      ترب‌پی{invoice?.settlement.torobPayTrackingCode ? ` (${invoice.settlement.torobPayTrackingCode})` : ''}:
+                    </span>
+                    <span>{formatCurrency(torobPayTotal, settings.currency)}</span>
+                  </div>
+                )}
+                {chequeTotal > 0 && (
+                  <div className="flex justify-between font-bold">
+                    <span>چک:</span>
+                    <span className="font-extrabold">
+                      {formatCurrency(chequeTotal, settings.currency)}
+                    </span>
+                  </div>
+                )}
+                {creditTotal > 0 && (
+                  <div className="flex justify-between font-extrabold">
+                    <span>مانده پرداخت‌نشده (نسیه):</span>
+                    <span>{formatCurrency(creditTotal, settings.currency)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+          {/* Custom bold note right below totals/payments */}
+          {customExtraNote && (
+            <div className={`mt-1 pt-1 border-t ${dividerClass} text-right text-[9.5px] font-extrabold text-black whitespace-pre-wrap leading-snug`}>
+              {customExtraNote}
             </div>
           )}
 
-          {/* Scannable Receipt Barcode */}
+          {/* Optional Scannable Receipt Barcode (OFF by default) */}
           {showBarcode && (
-            <div className={`mt-3 pt-2 border-t ${dividerClass} flex flex-col items-center`}>
+            <div className={`mt-1.5 pt-1 border-t ${dividerClass} flex flex-col items-center`}>
               <svg ref={barcodeSvgRef} className="max-w-full" />
             </div>
           )}
 
-          {/* Footer Policy */}
+          {/* Bold Footer Policy */}
           {footerNote && (
-            <div
-              className={`mt-2 pt-2 border-t ${dividerClass} text-center text-[10px] text-[#333333] leading-relaxed`}
-            >
+            <div className={`mt-1 pt-1 border-t ${dividerClass} text-center text-[9px] font-extrabold text-black leading-snug whitespace-pre-wrap`}>
               {footerNote}
             </div>
           )}
@@ -377,25 +391,25 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       )}
 
       {closingReport && (
-        <div className="space-y-2 tabular-nums">
-          <div className={`space-y-1 border-b ${dividerClass} pb-2`}>
-            <div className="flex justify-between">
+        <div className="space-y-1 tabular-nums text-black text-[9.5px]">
+          <div className={`space-y-0.5 border-b ${dividerClass} pb-1`}>
+            <div className="flex justify-between font-bold">
               <span>شماره بستن صندوق:</span>
-              <span className="font-bold">#{toPersianDigits(closingReport.closingNumber)}</span>
+              <span className="font-extrabold">#{toPersianDigits(closingReport.closingNumber)}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between font-bold">
               <span>تاریخ و شیفت:</span>
               <span>
                 {toPersianDigits(closingReport.date)} · {closingReport.shiftLabel}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span>فروشنده / صندوقدار:</span>
-              <span className="font-bold">{closingReport.cashierName}</span>
+            <div className="flex justify-between font-bold">
+              <span>فروشنده:</span>
+              <span className="font-extrabold">{closingReport.cashierName}</span>
             </div>
-            <div className="flex justify-between">
-              <span>وضعیت تایید مدیر:</span>
-              <span className="font-bold">
+            <div className="flex justify-between font-bold">
+              <span>وضعیت تایید:</span>
+              <span className="font-extrabold">
                 {closingReport.status === 'approved'
                   ? 'تایید نهایی شده'
                   : closingReport.status === 'rejected'
@@ -405,112 +419,92 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
             </div>
           </div>
 
-          <div className={`space-y-1 border-b ${dividerClass} pb-2`}>
-            <div className="font-bold text-[11px] mb-1">خلاصه فروش سیستمی</div>
-            <div className="flex justify-between">
-              <span>تعداد فیش فروش / مرجوعی:</span>
+          <div className={`space-y-0.5 border-b ${dividerClass} pb-1`}>
+            <div className="font-extrabold">خلاصه فروش سیستمی</div>
+            <div className="flex justify-between font-bold">
+              <span>فیش فروش / مرجوعی:</span>
               <span>
                 {toPersianDigits(closingReport.salesCount)} /{' '}
                 {toPersianDigits(closingReport.returnCount)}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between font-bold">
               <span>فروش ناخالص:</span>
               <span>{formatCurrency(closingReport.grossSales, settings.currency)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>جمع تخفیف‌ها:</span>
+            <div className="flex justify-between font-bold">
+              <span>تخفیف‌ها:</span>
               <span>{formatCurrency(closingReport.totalDiscounts, settings.currency)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>جمع مرجوعی‌ها:</span>
+            <div className="flex justify-between font-bold">
+              <span>مرجوعی‌ها:</span>
               <span>{formatCurrency(closingReport.totalReturns, settings.currency)}</span>
             </div>
-            <div className="flex justify-between font-extrabold text-[12px] pt-1 border-t border-dotted border-[#B8B8AF]">
+            <div className="flex justify-between font-extrabold text-[11px] pt-0.5 border-t border-dotted border-black">
               <span>خالص فروش شیفت:</span>
               <span>{formatCurrency(closingReport.netSales, settings.currency)}</span>
             </div>
           </div>
 
-          <div className={`space-y-1 border-b ${dividerClass} pb-2`}>
-            <div className="font-bold text-[11px] mb-1">تطبیق صندوق، کارتخوان و کارت‌به‌کارت</div>
-            <div className="flex justify-between">
-              <span>نقد سیستمی / شمارش‌شده:</span>
+          <div className={`space-y-0.5 border-b ${dividerClass} pb-1`}>
+            <div className="font-extrabold">تطبیق صندوق و کارتخوان</div>
+            <div className="flex justify-between font-bold">
+              <span>نقد سیستم / شمارش:</span>
               <span>
                 {formatCurrency(closingReport.expectedCash, '')} /{' '}
                 {formatCurrency(closingReport.countedCash, '')}
               </span>
             </div>
-            <div className="flex justify-between font-bold">
+            <div className="flex justify-between font-extrabold">
               <span>اختلاف نقدی:</span>
               <span>
                 {closingReport.cashVariance === 0
-                  ? 'تراز کامل (۰)'
+                  ? 'تراز (۰)'
                   : `${closingReport.cashVariance > 0 ? '+' : ''}${formatCurrency(
                       closingReport.cashVariance,
                       settings.currency
                     )}`}
               </span>
             </div>
-            <div className="flex justify-between font-bold pt-1 border-t border-dotted border-[#D4D4CC]">
-              <span>جمع کارتخوان (POS) سیستمی:</span>
+            <div className="flex justify-between font-bold pt-0.5 border-t border-dotted border-black">
+              <span>کارتخوان (POS):</span>
               <span>{formatCurrency(closingReport.expectedPos, settings.currency)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>جمع ته‌برگ کارتخوان اعلامی:</span>
+            <div className="flex justify-between font-bold">
+              <span>ته‌برگ کارتخوان:</span>
               <span>{formatCurrency(closingReport.countedPos, settings.currency)}</span>
             </div>
-            {closingReport.countedPos !== closingReport.expectedPos && (
-              <div className="flex justify-between font-bold">
-                <span>اختلاف کارتخوان:</span>
-                <span>
-                  {closingReport.countedPos - closingReport.expectedPos > 0 ? '+' : ''}
-                  {formatCurrency(
-                    closingReport.countedPos - closingReport.expectedPos,
-                    settings.currency
-                  )}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between font-bold pt-1 border-t border-dotted border-[#D4D4CC]">
-              <span>جمع کارت‌به‌کارت سیستمی:</span>
+            <div className="flex justify-between font-bold pt-0.5 border-t border-dotted border-black">
+              <span>کارت‌به‌کارت سیستم:</span>
               <span>{formatCurrency(closingReport.expectedBankTransfer, settings.currency)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>کارت‌به‌کارت تاییدشده:</span>
+            <div className="flex justify-between font-bold">
+              <span>کارت‌به‌کارت تایید:</span>
               <span>{formatCurrency(closingReport.countedBankTransfer, settings.currency)}</span>
             </div>
-            {closingReport.countedBankTransfer !== closingReport.expectedBankTransfer && (
-              <div className="flex justify-between font-bold">
-                <span>اختلاف کارت‌به‌کارت:</span>
-                <span>
-                  {closingReport.countedBankTransfer - closingReport.expectedBankTransfer > 0
-                    ? '+'
-                    : ''}
-                  {formatCurrency(
-                    closingReport.countedBankTransfer - closingReport.expectedBankTransfer,
-                    settings.currency
-                  )}
-                </span>
-              </div>
-            )}
             {(closingReport.expectedTorobPay || 0) !== 0 && (
-              <div className="flex justify-between font-bold pt-1 border-t border-dotted border-[#D4D4CC]">
-                <span>فروش اعتباری ترب‌پی:</span>
+              <div className="flex justify-between font-extrabold pt-0.5 border-t border-dotted border-black">
+                <span>ترب‌پی:</span>
                 <span>{formatCurrency(closingReport.expectedTorobPay || 0, settings.currency)}</span>
               </div>
             )}
-            <div className="flex justify-between pt-1 border-t border-dotted border-[#D4D4CC]">
-              <span>فروش نسیه (مانده مشتری):</span>
+            <div className="flex justify-between font-bold pt-0.5 border-t border-dotted border-black">
+              <span>نسیه (مانده مشتری):</span>
               <span>{formatCurrency(closingReport.expectedCredit, settings.currency)}</span>
             </div>
           </div>
 
+          {customExtraNote && (
+            <div className={`pt-1 text-right text-[9.5px] font-extrabold text-black whitespace-pre-wrap leading-snug`}>
+              {customExtraNote}
+            </div>
+          )}
+
           {closingReport.reviewedBy && (
-            <div className="text-[10px] space-y-0.5 pt-1">
+            <div className="text-[9px] font-bold space-y-0.5 pt-0.5">
               <div className="flex justify-between">
-                <span>تاییدکننده (مدیر):</span>
-                <span className="font-bold">{closingReport.reviewedBy}</span>
+                <span>تاییدکننده:</span>
+                <span className="font-extrabold">{closingReport.reviewedBy}</span>
               </div>
               {closingReport.reviewedAt && (
                 <div className="flex justify-between">
@@ -544,6 +538,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   const { updateSettings } = useAccounting();
   const [isQuickEditing, setIsQuickEditing] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [customNote, setCustomNote] = useState<string>('');
   const autoPrintedKeyRef = useRef<string | null>(null);
   const [draft, setDraft] = useState<StorePrintSettings>(() => ({
     receiptHeaderTitle:
@@ -566,9 +561,9 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     receiptFooterMessage:
       settings.storePrint?.receiptFooterMessage ||
       settings.invoiceFooterNote ||
-      'با تشکر از خرید شما · تعویض کالا تا ۴۸ ساعت با ارائه فیش و اتیکت سالم',
+      'تعویض کالا تا ۷ روز با همراه داشتن فیش و اتیکت امکان‌پذیر است.',
     receiptPaperWidthMm: settings.storePrint?.receiptPaperWidthMm || 80,
-    receiptFontSize: settings.storePrint?.receiptFontSize || 'md',
+    receiptFontSize: settings.storePrint?.receiptFontSize || 'sm',
     receiptHeaderAlign: settings.storePrint?.receiptHeaderAlign || 'center',
     receiptDividerStyle: settings.storePrint?.receiptDividerStyle || 'dashed',
     receiptShowBorder: Boolean(settings.storePrint?.receiptShowBorder),
@@ -576,7 +571,8 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     receiptShowCustomerName: settings.storePrint?.receiptShowCustomerName !== false,
     receiptShowPaymentDetails: settings.storePrint?.receiptShowPaymentDetails !== false,
     showCashierOnReceipt: settings.storePrint?.showCashierOnReceipt !== false,
-    showBarcodeOnReceipt: settings.storePrint?.showBarcodeOnReceipt !== false,
+    // OFF by default per user request
+    showBarcodeOnReceipt: settings.storePrint?.showBarcodeOnReceipt === true,
     autoPrintReceiptOnPosSale: settings.storePrint?.autoPrintReceiptOnPosSale !== false,
   }));
 
@@ -588,6 +584,117 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
+  // Standard Xprinter safe printable head width so right/left edges NEVER clip
+  const printInnerMm = paperMm === 58 ? 48 : 72;
+
+  const printReceiptViaIframe = () => {
+    const sourceEl = document.getElementById('thermal-80mm-receipt');
+    if (!sourceEl) {
+      window.print();
+      return;
+    }
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((el) => el.outerHTML)
+      .join('\n');
+
+    const html = `<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <base href="${origin}/" />
+  ${styles}
+  <style>
+    @page {
+      size: ${paperMm}mm auto;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box !important;
+      color: #000000 !important;
+      border-color: #000000 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: ${paperMm}mm !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+      font-family: 'Vazirmatn', 'Tahoma', sans-serif !important;
+    }
+    #thermal-print-root {
+      width: ${printInnerMm}mm !important;
+      max-width: ${printInnerMm}mm !important;
+      margin: 0 auto !important;
+      padding: 1.5mm 1mm 2mm 1mm !important;
+      border: ${draft.receiptShowBorder ? '1.5px solid #000' : 'none'} !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="thermal-print-root">${sourceEl.innerHTML}</div>
+</body>
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.position = 'fixed';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = `${paperMm}mm`;
+    iframe.style.height = '200mm';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    const win = iframe.contentWindow;
+    if (!doc || !win) {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      window.print();
+      return;
+    }
+
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      const prevTitle = document.title;
+      try {
+        document.title = '\u200B';
+        doc.title = '\u200B';
+        win.focus();
+        win.print();
+      } finally {
+        setTimeout(() => {
+          document.title = prevTitle;
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 2500);
+      }
+    };
+
+    const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+    if (fontsReady) {
+      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 600))])
+        .then(() => setTimeout(triggerPrint, 80))
+        .catch(() => setTimeout(triggerPrint, 120));
+    } else {
+      setTimeout(triggerPrint, 250);
+    }
+  };
+
   useEffect(() => {
     if (!autoPrint) return;
     const key = invoice?.id || (closingReport ? `closing-${closingReport.id}` : null);
@@ -595,13 +702,13 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     autoPrintedKeyRef.current = key;
     const timer = window.setTimeout(() => {
       try {
-        window.print();
+        printReceiptViaIframe();
       } catch {
         // ignore print dialog blocks
       }
-    }, 260);
+    }, 280);
     return () => window.clearTimeout(timer);
-  }, [autoPrint, invoice?.id, closingReport]);
+  });
 
   const handleSaveDesign = () => {
     updateSettings({
@@ -617,14 +724,31 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     setTimeout(() => setSavedNotice(false), 2500);
   };
 
+  const handleSaveFooterNotePermanently = () => {
+    const trimmed = customNote.trim();
+    if (!trimmed) return;
+    const nextFooter = trimmed;
+    setDraft((prev) => ({ ...prev, receiptFooterMessage: nextFooter }));
+    setCustomNote('');
+    updateSettings({
+      storePrint: {
+        ...(settings.storePrint || {}),
+        ...draft,
+        receiptFooterMessage: nextFooter,
+        storeTitle: draft.receiptHeaderTitle,
+        storePhone: draft.receiptPhone,
+        storeAddress: draft.receiptAddress,
+      },
+    });
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2500);
+  };
+
   const handlePrint = () => {
-    window.print();
+    printReceiptViaIframe();
   };
 
   if (!invoice && !closingReport) return null;
-
-  const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
-  const printInnerMm = paperMm === 58 ? 54 : 76;
 
   const docTitle = invoice
     ? invoice.exchangeSummary
@@ -636,32 +760,6 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
 
   return (
     <div className="fixed inset-0 z-50 bg-neutral-950/55 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto">
-      <style>{`
-        @media print {
-          @page {
-            size: ${paperMm}mm auto;
-            margin: 2mm;
-          }
-          body * {
-            visibility: hidden;
-          }
-          #thermal-80mm-receipt, #thermal-80mm-receipt * {
-            visibility: visible;
-          }
-          #thermal-80mm-receipt {
-            position: fixed !important;
-            inset: 0 auto auto 0 !important;
-            width: ${printInnerMm}mm !important;
-            max-width: ${printInnerMm}mm !important;
-            margin: 0 !important;
-            padding: 2mm !important;
-            box-shadow: none !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-          }
-        }
-      `}</style>
-
       <div
         className={`bg-[#F7F7F5] rounded-2xl border border-[#E5E5DF] shadow-2xl w-full ${
           isQuickEditing ? 'max-w-4xl' : 'max-w-md'
@@ -674,7 +772,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-[#171717] truncate">{docTitle}</h3>
               <p className="text-[11px] text-[#8A8A82]">
-                قالب پرینتر حرارتی Xprinter {toPersianDigits(paperMm)} میلی‌متری
+                چاپ فشرده و پررنگ Xprinter {toPersianDigits(paperMm)}mm (عرض چاپ امن {toPersianDigits(printInnerMm)}mm)
               </p>
             </div>
           </div>
@@ -704,8 +802,8 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
 
         {/* Body: Receipt Preview (+ optional Quick Visual Designer Drawer) */}
         <div
-          className={`flex-1 overflow-y-auto p-4 ${
-            isQuickEditing ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start' : 'flex justify-center'
+          className={`flex-1 overflow-y-auto p-3.5 ${
+            isQuickEditing ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start' : 'space-y-3'
           }`}
         >
           {isQuickEditing && (
@@ -785,7 +883,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
               </div>
 
               <div>
-                <label className="ledger-label mb-1">متن پایین فیش (شرایط تعویض / تشکر)</label>
+                <label className="ledger-label mb-1">متن ثابت پایین فیش (شرایط تعویض / تشکر)</label>
                 <textarea
                   rows={2}
                   value={draft.receiptFooterMessage || ''}
@@ -811,7 +909,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                 <div>
                   <label className="ledger-label mb-1">اندازه قلم</label>
                   <select
-                    value={draft.receiptFontSize || 'md'}
+                    value={draft.receiptFontSize || 'sm'}
                     onChange={(e) =>
                       setDraft({
                         ...draft,
@@ -820,7 +918,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                     }
                     className="ledger-input py-1.5 text-xs"
                   >
-                    <option value="sm">فشرده</option>
+                    <option value="sm">فشرده (کوچک)</option>
                     <option value="md">متوسط</option>
                     <option value="lg">درشت</option>
                   </select>
@@ -848,9 +946,9 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                 {[
                   { key: 'showCashierOnReceipt', label: 'نام فروشنده' },
                   { key: 'receiptShowCustomerName', label: 'نام مشتری' },
-                  { key: 'receiptShowItemCode', label: 'کد زیر بارکد کالا' },
+                  { key: 'receiptShowItemCode', label: 'کد کالا' },
                   { key: 'receiptShowPaymentDetails', label: 'جزئیات پرداخت' },
-                  { key: 'showBarcodeOnReceipt', label: 'بارکد شماره فیش' },
+                  { key: 'showBarcodeOnReceipt', label: 'بارکد زیر فیش' },
                   { key: 'receiptShowBorder', label: 'کادر دور فیش' },
                 ].map((opt) => (
                   <label
@@ -870,14 +968,47 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
             </div>
           )}
 
-          <div className={isQuickEditing ? 'lg:col-span-5 flex justify-center' : 'flex justify-center'}>
+          <div className={isQuickEditing ? 'lg:col-span-5 space-y-2.5 flex flex-col items-center' : 'space-y-2.5 flex flex-col items-center'}>
             <ThermalReceiptPaper
               invoice={invoice}
               closingReport={closingReport}
               settings={settings}
               draftPrint={draft}
+              extraNote={customNote}
               elementId="thermal-80mm-receipt"
             />
+
+            {/* Direct inline custom note input right below the preview */}
+            <div className="no-print w-full bg-white border border-[#E5E5DF] rounded-xl p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-bold text-[#171717] flex items-center gap-1">
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-[#0F5C52]" />
+                  <span>توضیحات اختصاصی زیر فیش (پررنگ چاپ می‌شود)</span>
+                </label>
+                {customNote.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleSaveFooterNotePermanently}
+                    className="text-[10.5px] font-bold text-[#0F5C52] hover:underline whitespace-nowrap"
+                  >
+                    ذخیره دائم برای همه فیش‌ها
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                value={customNote}
+                onChange={(e) => setCustomNote(e.target.value)}
+                placeholder="مثلاً: سایز عوض شد / ارسال با پیک / بیعانه دریافت شد..."
+                className="ledger-input py-1.5 text-xs bg-[#FBFBF9]"
+              />
+              {savedNotice && !isQuickEditing && (
+                <div className="text-[10.5px] font-semibold text-[#0F5C52] flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>این متن به‌عنوان متن دائمی پایین فیش ذخیره شد.</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

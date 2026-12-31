@@ -379,6 +379,24 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     const finalTorobPay = Math.max(0, Number(torobPayAmount) || 0);
     const creditAmount = Math.max(0, grandTotal - actualPaid - finalTorobPay);
 
+    // Guard: prevent accidental نسیه (unpaid debt) on the default walk-in cash customer
+    const isWalkInCustomer =
+      !activeContact ||
+      activeContact.id === 'cnt-walkin' ||
+      activeContact.name.includes('گذری') ||
+      activeContact.name.includes('فروش نقدی');
+    if (isWalkInCustomer && creditAmount > 0) {
+      setErrorMsg(
+        posAccounts.length === 0 && cashAccounts.length === 0 && bankTransferAccounts.length === 0
+          ? 'هنوز هیچ صندوق نقدی، دستگاه کارتخوان یا حساب بانکی در بخش «بانک‌ها و صندوق‌ها» تعریف نشده است. لطفاً ابتدا حداقل یک روش دریافت تعریف کنید یا از ترب‌پی استفاده نمایید.'
+          : `برای مشتری «${activeContact?.name || 'فروش نقدی'}» نباید مانده نسیه (${formatCurrency(
+              creditAmount,
+              currency
+            )}) ثبت شود. لطفاً مبلغ را در کارتخوان، نقدی، کارت‌به‌کارت یا ترب‌پی وارد کنید (یا برای فروش نسیه، نام مشتری را انتخاب نمایید).`
+      );
+      return;
+    }
+
     const activePosCount = posAccounts.filter((a) => (Number(posAmounts[a.id]) || 0) > 0).length;
     const activeBankCount = bankTransferAccounts.filter(
       (a) => (Number(bankAmounts[a.id]) || 0) > 0
