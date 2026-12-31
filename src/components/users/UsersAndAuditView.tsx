@@ -104,6 +104,7 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
       canExportReports: true,
       canManageUsers: true,
       canManageBackupAndYearEnd: true,
+      canViewBuyPrice: true,
     };
   }
   if (role === 'accountant') {
@@ -117,6 +118,7 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
       canExportReports: true,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   if (role === 'warehouse') {
@@ -130,6 +132,7 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
       canExportReports: true,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   if (role === 'warehouse_clerk') {
@@ -143,6 +146,7 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
       canExportReports: false,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   if (role === 'sales') {
@@ -156,6 +160,7 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
       canExportReports: false,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   return {
@@ -168,6 +173,7 @@ function getPresetPermissions(role: AppUserRole): AppUserPermissions {
     canExportReports: true,
     canManageUsers: false,
     canManageBackupAndYearEnd: false,
+    canViewBuyPrice: false,
   };
 }
 
@@ -744,6 +750,18 @@ export const UsersAndAuditView: React.FC<UsersAndAuditViewProps> = ({
                             </strong>
                           </span>
                           <span>
+                            فی خرید:{' '}
+                            <strong
+                              className={
+                                u.role === 'admin' || u.permissions.canViewBuyPrice
+                                  ? 'text-[#15803D]'
+                                  : 'text-[#B91C1C]'
+                              }
+                            >
+                              {u.role === 'admin' || u.permissions.canViewBuyPrice ? 'مجاز' : 'محدود'}
+                            </strong>
+                          </span>
+                          <span>
                             بکاپ:{' '}
                             <strong className={u.permissions.canManageBackupAndYearEnd ? 'text-[#15803D]' : 'text-[#8A8A82]'}>
                               {u.permissions.canManageBackupAndYearEnd ? 'مجاز' : 'خیر'}
@@ -1083,6 +1101,7 @@ export const UsersAndAuditView: React.FC<UsersAndAuditViewProps> = ({
                             canManageWarehouses: true,
                             canExportReports: true,
                             canManageBackupAndYearEnd: true,
+                            canViewBuyPrice: true,
                             canManageUsers: isActorAdmin ? true : prev.canManageUsers,
                           }))
                         }
@@ -1102,6 +1121,7 @@ export const UsersAndAuditView: React.FC<UsersAndAuditViewProps> = ({
                             canManageWarehouses: false,
                             canExportReports: false,
                             canManageBackupAndYearEnd: false,
+                            canViewBuyPrice: false,
                             canManageUsers: false,
                           }))
                         }
@@ -1112,12 +1132,13 @@ export const UsersAndAuditView: React.FC<UsersAndAuditViewProps> = ({
                     </div>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(
                     [
                       ['canCreate', 'ثبت سند/فاکتور جدید'],
                       ['canEdit', 'ویرایش اطلاعات'],
                       ['canDelete', 'حذف اسناد و ردیف‌ها'],
+                      ['canViewBuyPrice', 'مشاهده فی خرید و ارزش انبار'],
                       ['canApprovePayments', 'تایید نهایی پرداخت‌ها'],
                       ['canManageWarehouses', 'مدیریت انبار و بارکد'],
                       ['canExportReports', 'خروجی اکسل/PDF/ربات'],

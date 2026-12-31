@@ -163,6 +163,7 @@ export interface ResolvedTagPrintSettings {
   showTitle: boolean;
   showPrice: boolean;
   showCode: boolean;
+  showProductCode: boolean;
   storeFontPt: number;
   titleFontPt: number;
   codeFontPt: number;
@@ -230,6 +231,7 @@ export function resolveTagPrintSettings(
     showTitle: sp.tagShowTitle ?? true,
     showPrice: sp.tagShowPrice ?? true,
     showCode: sp.tagShowCode ?? true,
+    showProductCode: sp.tagShowProductCode ?? false,
     storeFontPt: clampNum(sp.tagStoreFontPt, 3.5, 16, typo.storeFontPt),
     titleFontPt: clampNum(sp.tagTitleFontPt, 3.5, 18, typo.titleFontPt),
     codeFontPt: clampNum(sp.tagCodeFontPt, 3.5, 14, typo.codeFontPt),

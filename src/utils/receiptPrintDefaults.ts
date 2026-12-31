@@ -55,7 +55,7 @@ export function resolveReceiptLayoutSettings(
     paperWidthMm,
     headWidthMm: defaults.headWidthMm,
     contentWidthMm: clampReceiptNumber(sp.receiptContentWidthMm, 40, maxContentW, defaults.contentWidthMm),
-    topSpaceMm: clampReceiptNumber(sp.receiptTopSpaceMm, 0, 50, defaults.topSpaceMm),
+    topSpaceMm: clampReceiptNumber(sp.receiptTopSpaceMm, -50, 50, defaults.topSpaceMm),
     bottomFeedMm: clampReceiptNumber(sp.receiptBottomFeedMm, 0, 60, defaults.bottomFeedMm),
     paddingXMm: clampReceiptNumber(sp.receiptPaddingXMm, 0, 10, defaults.paddingXMm),
     offsetXMm: clampReceiptNumber(sp.receiptOffsetXMm, -12, 12, defaults.offsetXMm),

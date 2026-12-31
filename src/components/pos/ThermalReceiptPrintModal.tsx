@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import JsBarcode from 'jsbarcode';
 import {
   CashRegisterClosing,
@@ -24,6 +25,10 @@ import {
   getDefaultReceiptLayout,
   resolveReceiptLayoutSettings,
 } from '../../utils/receiptPrintDefaults';
+import {
+  GOOGLE_PERSIAN_FONTS_HREF,
+  getActiveAppFontStack,
+} from '../../utils/appFonts';
 
 interface ThermalReceiptPaperProps {
   invoice?: Invoice | null;
@@ -114,7 +119,7 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
   const previewBasePx = Math.max(8, Number((resolvedLayout.baseFontPt * 1.15).toFixed(1)));
   const previewTitlePx = Math.max(10, Number((resolvedLayout.titleFontPt * 1.15).toFixed(1)));
   const previewWidthPx = Math.max(160, Math.min(280, Math.round(resolvedLayout.contentWidthMm * 3.55)));
-  const previewTopPx = Math.round(resolvedLayout.topSpaceMm * 2.2);
+  const previewTopPx = resolvedLayout.topSpaceMm > 0 ? Math.round(resolvedLayout.topSpaceMm * 2.2) : 0;
   const previewBottomPx = Math.round(resolvedLayout.bottomFeedMm * 2.2);
   const previewPadXPx = Math.max(2, Math.round(resolvedLayout.paddingXMm * 3));
 
@@ -162,9 +167,11 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
         showBorder ? 'border-2 border-black' : 'border border-dashed border-black/40'
       } rounded-md text-black font-semibold shadow-xs transition-all relative`}
     >
-      {resolvedLayout.topSpaceMm > 0 && (
+      {resolvedLayout.topSpaceMm !== 0 && (
         <div className="mb-1 text-center text-[9px] text-[#8A8A82] border-b border-dotted border-[#D4D4CC] pb-0.5 select-none">
-          فضای خالی بالا ({toPersianDigits(resolvedLayout.topSpaceMm)}mm)
+          {resolvedLayout.topSpaceMm > 0
+            ? `فضای خالی بالا (+${toPersianDigits(resolvedLayout.topSpaceMm)}mm)`
+            : `کشیدن محتوا به بالا (${toPersianDigits(resolvedLayout.topSpaceMm)}mm)`}
         </div>
       )}
       {/* Compact High-Contrast Header */}
@@ -974,6 +981,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   <title></title>
   <base href="${esc(origin)}/" />
   <link rel="stylesheet" href="${esc(origin)}/fonts/vazirmatn.css" />
+  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
   <style>
     @page {
       size: portrait;
@@ -991,7 +999,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       width: ${headWidthMm}mm;
       height: auto;
       background: #ffffff;
-      font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+      font-family: ${getActiveAppFontStack()};
       direction: rtl;
       overflow: visible;
     }
@@ -999,7 +1007,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     #thermal-sheet {
       width: ${printInnerMm}mm;
       max-width: ${printInnerMm}mm;
-      margin: 0 auto;
+      margin: ${topSpaceMm < 0 ? `${topSpaceMm}mm` : '0'} auto 0 auto;
       padding: 0 ${paddingXMm}mm 0 ${paddingXMm}mm;
       background: #ffffff;
       ${sheetShiftCss}
@@ -1275,15 +1283,18 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       : 'فیش فروش فروشگاه'
     : 'گزارش بستن صندوق روزانه (Z-Report)';
 
-  return (
-    <div className="fixed inset-0 z-50 bg-neutral-950/55 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto">
+  const modalContent = (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[100] bg-neutral-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] px-0 pb-0 sm:p-3 overflow-hidden"
+    >
       <div
-        className={`bg-[#F7F7F5] rounded-2xl border border-[#E5E5DF] shadow-2xl w-full ${
+        className={`bg-[#F7F7F5] rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full ${
           isQuickEditing ? 'max-w-4xl' : 'max-w-md'
-        } overflow-hidden flex flex-col max-h-[92dvh] transition-all`}
+        } overflow-hidden flex flex-col max-h-full sm:max-h-[92dvh] transition-all`}
       >
         {/* Modal Header (no-print) */}
-        <div className="no-print px-4 py-3 bg-white border-b border-[#E5E5DF] flex items-center justify-between gap-2">
+        <div className="no-print px-4 py-3 bg-white border-b border-[#E5E5DF] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Receipt className="w-4 h-4 text-[#0F5C52] shrink-0" />
             <div className="min-w-0">
@@ -1485,19 +1496,42 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
                   <div>
-                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی بالا (mm)</label>
-                    <input
-                      type="number"
-                      step="1"
-                      min={0}
-                      max={50}
-                      dir="ltr"
-                      value={topSpaceMm}
-                      onChange={(e) =>
-                        setDraft({ ...draft, receiptTopSpaceMm: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })
-                      }
-                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
-                    />
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فاصله از بالا (mm)</label>
+                    <div className="flex items-center gap-1" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({ ...draft, receiptTopSpaceMm: Math.max(-50, topSpaceMm - 1) })
+                        }
+                        className="w-6 h-7 shrink-0 rounded border border-[#D4D4CC] bg-[#F7F7F5] hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        step="1"
+                        min={-50}
+                        max={50}
+                        dir="ltr"
+                        value={topSpaceMm}
+                        onChange={(e) => {
+                          const n = Number(e.target.value);
+                          if (Number.isFinite(n)) {
+                            setDraft({ ...draft, receiptTopSpaceMm: Math.max(-50, Math.min(50, n)) });
+                          }
+                        }}
+                        className="ledger-input py-1 px-1 text-xs text-center font-mono font-bold min-w-0"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({ ...draft, receiptTopSpaceMm: Math.min(50, topSpaceMm + 1) })
+                        }
+                        className="w-6 h-7 shrink-0 rounded border border-[#D4D4CC] bg-[#F7F7F5] hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی پایین (mm)</label>
@@ -1692,21 +1726,48 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px] tabular-nums">
                 <div>
-                  <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی بالا (mm)</label>
-                  <input
-                    type="number"
-                    step="1"
-                    min={0}
-                    max={50}
-                    dir="ltr"
-                    value={topSpaceMm}
-                    onChange={(e) =>
-                      updateAndPersistReceiptField({
-                        receiptTopSpaceMm: Math.max(0, Math.min(50, Number(e.target.value) || 0)),
-                      })
-                    }
-                    className="ledger-input py-1 text-xs text-center font-mono font-bold bg-[#FBFBF9]"
-                  />
+                  <label className="block font-semibold text-[#5C5C57] mb-0.5">فاصله از بالا (mm)</label>
+                  <div className="flex items-center gap-1" dir="ltr">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAndPersistReceiptField({
+                          receiptTopSpaceMm: Math.max(-50, topSpaceMm - 1),
+                        })
+                      }
+                      className="w-7 h-7 shrink-0 rounded-lg border border-[#D4D4CC] bg-[#F7F7F5] hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      step="1"
+                      min={-50}
+                      max={50}
+                      dir="ltr"
+                      value={topSpaceMm}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n)) {
+                          updateAndPersistReceiptField({
+                            receiptTopSpaceMm: Math.max(-50, Math.min(50, n)),
+                          });
+                        }
+                      }}
+                      className="ledger-input py-1 px-1 text-xs text-center font-mono font-bold bg-[#FBFBF9] min-w-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAndPersistReceiptField({
+                          receiptTopSpaceMm: Math.min(50, topSpaceMm + 1),
+                        })
+                      }
+                      className="w-7 h-7 shrink-0 rounded-lg border border-[#D4D4CC] bg-[#F7F7F5] hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی پایین / تغذیه (mm)</label>
@@ -1755,7 +1816,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
         </div>
 
         {/* Footer Actions (no-print) */}
-        <div className="no-print px-4 py-3 bg-white border-t border-[#E5E5DF] flex items-center justify-between gap-2">
+        <div className="no-print px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E5E5DF] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -1775,4 +1836,9 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

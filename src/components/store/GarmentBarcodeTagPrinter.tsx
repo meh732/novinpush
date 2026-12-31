@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import JsBarcode from 'jsbarcode';
 import { useAccounting } from '../../context/AccountingContext';
 import { Product } from '../../types/accounting';
@@ -169,12 +170,13 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const [paddingXMm, setPaddingXMm] = useState<number>(resolvedInit.paddingXMm);
   const [paddingYMm, setPaddingYMm] = useState<number>(resolvedInit.paddingYMm);
   const [lineGapMm, setLineGapMm] = useState<number>(resolvedInit.lineGapMm);
-  const [showCalibration, setShowCalibration] = useState(true);
+  const [showCalibration, setShowCalibration] = useState(false);
 
   const [showStoreName, setShowStoreName] = useState<boolean>(resolvedInit.showStoreName);
   const [showTitle, setShowTitle] = useState<boolean>(resolvedInit.showTitle);
   const [showPrice, setShowPrice] = useState<boolean>(resolvedInit.showPrice);
   const [showCode, setShowCode] = useState<boolean>(resolvedInit.showCode);
+  const [showProductCode, setShowProductCode] = useState<boolean>(resolvedInit.showProductCode);
   const [notice, setNotice] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isDirectPrinting, setIsDirectPrinting] = useState(false);
@@ -238,6 +240,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setShowTitle(resolvedInit.showTitle);
     setShowPrice(resolvedInit.showPrice);
     setShowCode(resolvedInit.showCode);
+    setShowProductCode(resolvedInit.showProductCode);
     setStoreFontPt(resolvedInit.storeFontPt);
     setTitleFontPt(resolvedInit.titleFontPt);
     setCodeFontPt(resolvedInit.codeFontPt);
@@ -286,6 +289,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setShowTitle(true);
     setShowCode(true);
     setShowPrice(true);
+    setShowProductCode(false);
   };
 
   const handleSnapTo2CmPreset = () => {
@@ -304,6 +308,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setShowTitle(true);
     setShowCode(true);
     setShowPrice(true);
+    setShowProductCode(false);
   };
 
   const handleSaveRollCalibration = () => {
@@ -323,6 +328,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         tagShowTitle: showTitle,
         tagShowPrice: showPrice,
         tagShowCode: showCode,
+        tagShowProductCode: showProductCode,
         tagStoreFontPt: storeFontPt,
         tagTitleFontPt: titleFontPt,
         tagCodeFontPt: codeFontPt,
@@ -504,7 +510,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       barWidth: 1.0,
       displayValue: false,
     });
-    const showSecondaryCode = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+    const showSecondaryCode = showProductCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
     const hasFooter = showPrice || showSecondaryCode;
     const priceText = formatCurrency(tag.salePrice, currency);
     const barcodeBoxH = computeSafeBarcodeBoxMm(hasFooter);
@@ -836,6 +842,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
           showTitle,
           showPrice,
           showCode,
+          showProductCode,
           storeFontPt,
           titleFontPt,
           codeFontPt,
@@ -930,6 +937,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         showTitle,
         showPrice,
         showCode,
+        showProductCode,
         storeFontPt,
         titleFontPt,
         codeFontPt,
@@ -983,7 +991,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>ابعاد رول (mm)</span>
+            <span>{showCalibration ? 'بستن تنظیمات لیبل' : 'تنظیمات لیبل (mm)'}</span>
           </button>
           <button
             type="button"
@@ -1023,40 +1031,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         </div>
       </div>
 
-      {/* Compact Auto-Setup & Direct Printer Status Strip */}
-      <div className="px-3.5 py-2.5 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="space-y-0.5 leading-relaxed">
-          {directPrinter.mode !== 'browser' ? (
-            <div className="text-[#0F5C52] font-bold flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                چاپ مستقیم خودکار فعال است: <span dir="ltr" className="font-mono">{directPrinter.name}</span> (بدون هدر، بدون پنجره چاپ، دقیقاً از ردیف اول)
-              </span>
-            </div>
-          ) : (
-            <span>
-              در حالت <strong className="text-[#171717]">PWA ویندوز / مرورگر</strong>، برای اینکه ابعاد <strong className="text-[#171717]" dir="ltr">{totalRollWidthMm}×{rowPageHeightMm}mm</strong>، حذف هدر/آدرس سایت و چاپ روی <strong className="text-[#171717]">ردیف اول</strong> برای همیشه خودکار تنظیم شوند، یک‌بار فایل <strong className="text-[#0F5C52]">تنظیم خودکار POSTEK و PWA</strong> را اجرا کنید (بدون نیاز به اینترنت).
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {!spec.isA4 && (
-            <button
-              type="button"
-              onClick={handleDownloadAutoSetup}
-              className="px-3 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition whitespace-nowrap"
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>تنظیم خودکار POSTEK و PWA</span>
-            </button>
-          )}
-          <span className="font-mono text-[#0F5C52] font-bold tabular-nums" dir="ltr">
-            {spec.isA4 ? 'A4 Portrait' : `${totalRollWidthMm}×${rowPageHeightMm}mm`}
-          </span>
-        </div>
-      </div>
-
-      {/* Collapsible Full Manual POSTEK Calibration & Font Designer Panel */}
+      {/* Collapsible Full Manual POSTEK Calibration & Font Designer Panel (Hidden by default) */}
       {showCalibration && (
         <div className="bg-white border border-[#0F5C52]/30 rounded-2xl p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1119,6 +1094,48 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                 <Save className="w-3.5 h-3.5" />
                 <span>ذخیره دائم POSTEK</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowCalibration(false)}
+                title="بستن پنل تنظیمات لیبل"
+                className="px-2.5 py-1.5 bg-[#F7F7F5] hover:bg-[#EFEFEA] border border-[#D4D4CC] text-[#5C5C57] hover:text-[#171717] rounded-xl text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>بستن</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Compact Auto-Setup & Direct Printer Status Strip (Inside collapsible settings) */}
+          <div className="px-3 py-2 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="space-y-0.5 leading-relaxed">
+              {directPrinter.mode !== 'browser' ? (
+                <div className="text-[#0F5C52] font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    چاپ مستقیم خودکار فعال است: <span dir="ltr" className="font-mono">{directPrinter.name}</span> (بدون هدر، بدون پنجره چاپ، دقیقاً از ردیف اول)
+                  </span>
+                </div>
+              ) : (
+                <span>
+                  در حالت <strong className="text-[#171717]">PWA ویندوز / مرورگر</strong>، برای تنظیم یک‌باره ابعاد <strong className="text-[#171717]" dir="ltr">{totalRollWidthMm}×{rowPageHeightMm}mm</strong> و حذف هدر/آدرس سایت فایل <strong className="text-[#0F5C52]">تنظیم خودکار POSTEK و PWA</strong> را اجرا کنید.
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {!spec.isA4 && (
+                <button
+                  type="button"
+                  onClick={handleDownloadAutoSetup}
+                  className="px-3 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>تنظیم خودکار POSTEK و PWA</span>
+                </button>
+              )}
+              <span className="font-mono text-[#0F5C52] font-bold tabular-nums" dir="ltr">
+                {spec.isA4 ? 'A4 Portrait' : `${totalRollWidthMm}×${rowPageHeightMm}mm`}
+              </span>
             </div>
           </div>
 
@@ -1484,6 +1501,26 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                   />
                   <span>کد زیر بارکد</span>
                 </label>
+                <label className="flex items-center gap-1.5 text-xs text-[#171717] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showProductCode}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setShowProductCode(next);
+                      if (!showCalibration) {
+                        updateSettings({
+                          storePrint: {
+                            ...(settings.storePrint || {}),
+                            tagShowProductCode: next,
+                          },
+                        });
+                      }
+                    }}
+                    className="accent-[#0F5C52]"
+                  />
+                  <span>کد کالا (CL)</span>
+                </label>
               </div>
             </div>
 
@@ -1610,7 +1647,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                           );
                         }
                         const showSecondaryCode =
-                          showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+                          showProductCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
                         return (
                           <div
                             key={tag.key}
@@ -1690,10 +1727,13 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   );
 
   if (isModal) {
-    return (
-      <div className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4 z-50 overflow-hidden">
-        <div className="bg-[#F7F7F5] rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 bg-white border-b border-[#EFEFEA] flex items-center justify-between">
+    const modalContent = (
+      <div
+        dir="rtl"
+        className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] px-0 pb-0 sm:p-4 z-[100] overflow-hidden"
+      >
+        <div className="bg-[#F7F7F5] rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-6xl max-h-full sm:max-h-[94dvh] flex flex-col overflow-hidden">
+          <div className="px-5 py-3.5 bg-white border-b border-[#EFEFEA] flex items-center justify-between shrink-0">
             <span className="font-bold text-sm text-[#171717]">
               چاپ اتیکت بارکد و قیمت لباس (رول ۳ تایی)
             </span>
@@ -1707,10 +1747,14 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
               </button>
             )}
           </div>
-          <div className="p-4 overflow-y-auto flex-1">{content}</div>
+          <div className="p-4 overflow-y-auto flex-1 min-h-0">{content}</div>
         </div>
       </div>
     );
+    if (typeof document !== 'undefined') {
+      return createPortal(modalContent, document.body);
+    }
+    return modalContent;
   }
 
   return content;

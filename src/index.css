@@ -12,12 +12,17 @@
   --brand: #0F5C52;
   --brand-hover: #0B463E;
   --brand-soft: #ECF5F3;
+  --app-font-family: 'Vazirmatn', 'IRANSans', 'Segoe UI', 'Tahoma', system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
   * {
-    font-family: 'Vazirmatn', 'IRANSans', 'Segoe UI', 'Tahoma', system-ui, -apple-system, sans-serif;
+    font-family: var(--app-font-family);
     box-sizing: border-box;
+  }
+
+  .font-sans {
+    font-family: var(--app-font-family) !important;
   }
 
   html, body, #root {
@@ -30,7 +35,6 @@
     overscroll-behavior: none;
     overscroll-behavior-y: none;
     overscroll-behavior-x: none;
-    -webkit-overflow-scrolling: touch;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;

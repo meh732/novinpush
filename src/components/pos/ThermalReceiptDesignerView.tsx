@@ -491,19 +491,42 @@ export const ThermalReceiptDesignerView: React.FC = () => {
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] tabular-nums">
                 <div>
-                  <label className="ledger-label">فضای خالی بالا (mm)</label>
-                  <input
-                    type="number"
-                    step="1"
-                    min={0}
-                    max={50}
-                    dir="ltr"
-                    value={resolvedLayout.topSpaceMm}
-                    onChange={(e) =>
-                      setDraft({ ...draft, receiptTopSpaceMm: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })
-                    }
-                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-                  />
+                  <label className="ledger-label">فاصله از بالا (mm)</label>
+                  <div className="flex items-center gap-1" dir="ltr">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({ ...draft, receiptTopSpaceMm: Math.max(-50, resolvedLayout.topSpaceMm - 1) })
+                      }
+                      className="w-7 h-8 shrink-0 rounded-lg border border-[#D4D4CC] bg-[#F7F7F5] hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      step="1"
+                      min={-50}
+                      max={50}
+                      dir="ltr"
+                      value={resolvedLayout.topSpaceMm}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n)) {
+                          setDraft({ ...draft, receiptTopSpaceMm: Math.max(-50, Math.min(50, n)) });
+                        }
+                      }}
+                      className="ledger-input py-1.5 px-1 text-xs text-center font-mono font-bold min-w-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({ ...draft, receiptTopSpaceMm: Math.min(50, resolvedLayout.topSpaceMm + 1) })
+                      }
+                      className="w-7 h-8 shrink-0 rounded-lg border border-[#D4D4CC] bg-[#F7F7F5] hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="ledger-label">فضای خالی پایین / تغذیه (mm)</label>

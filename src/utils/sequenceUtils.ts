@@ -119,3 +119,40 @@ export function collectArchivedCheques(financialYears?: FinancialYearInfo[]): Ch
   }
   return list;
 }
+
+/**
+ * Distinct series prefix per invoice type so Sales numbers and Purchase numbers are visually & logically separate.
+ */
+export function getInvoiceSeriesPrefix(type: InvoiceType): string {
+  switch (type) {
+    case 'sales':
+      return 'ف';
+    case 'purchase':
+      return 'خ';
+    case 'sales_return':
+      return 'م‌ف';
+    case 'purchase_return':
+      return 'م‌خ';
+    default:
+      return 'ف';
+  }
+}
+
+export function formatInvoiceSeriesCode(type: InvoiceType, invoiceNumber: number | string): string {
+  return `${getInvoiceSeriesPrefix(type)}-${invoiceNumber}`;
+}
+
+export function getInvoiceNumberLabel(type: InvoiceType): string {
+  switch (type) {
+    case 'sales':
+      return 'شماره فاکتور فروش';
+    case 'purchase':
+      return 'شماره فاکتور خرید';
+    case 'sales_return':
+      return 'شماره مرجوعی فروش';
+    case 'purchase_return':
+      return 'شماره مرجوعی خرید';
+    default:
+      return 'شماره فاکتور';
+  }
+}

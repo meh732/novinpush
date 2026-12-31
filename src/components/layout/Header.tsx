@@ -39,8 +39,10 @@ import {
   Keyboard,
   ChevronRight,
   ChevronLeft,
+  Type,
 } from 'lucide-react';
 import { getCurrentShamsiDate, toPersianDigits } from '../../utils/dateUtils';
+import { APP_FONT_OPTIONS, applyAppFont, getAppFontOption } from '../../utils/appFonts';
 import type { ElectronServerStatus } from '../../vite-env';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { PWAInstallGuideModal } from '../common/PWAStatusAndInstall';
@@ -657,6 +659,41 @@ export const Header: React.FC<HeaderProps> = ({
                         {settings.currency} ⇄ {settings.currency === 'تومان' ? 'ریال' : 'تومان'}
                       </span>
                     </button>
+
+                    <div className="my-1 pt-2 px-2 pb-1.5 border-t border-[#EFEFEA]">
+                      <div className="flex items-center justify-between px-1 mb-1.5">
+                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C5C57]">
+                          <Type className="w-3.5 h-3.5 text-[#0F5C52]" />
+                          <span>فونت فارسی برنامه</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-[#0F5C52]">
+                          {getAppFontOption(settings.appFontFamily).label.replace(' (پیش‌فرض)', '')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {APP_FONT_OPTIONS.map((fontOpt) => {
+                          const isActive = getAppFontOption(settings.appFontFamily).key === fontOpt.key;
+                          return (
+                            <button
+                              key={fontOpt.key}
+                              type="button"
+                              onClick={() => {
+                                applyAppFont(fontOpt.key);
+                                updateSettings({ appFontFamily: fontOpt.key });
+                              }}
+                              style={{ fontFamily: fontOpt.cssStack }}
+                              className={`px-2 py-1.5 rounded-lg text-[11px] text-right truncate border transition ${
+                                isActive
+                                  ? 'bg-[#ECF5F3] border-[#0F5C52] text-[#0F5C52] font-bold'
+                                  : 'bg-[#FBFBF9] border-[#EFEFEA] text-[#262624] hover:border-[#C6E2DC]'
+                              }`}
+                            >
+                              {fontOpt.label.replace(' (پیش‌فرض)', '')}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
                     {onOpenCalculator && (
                       <button

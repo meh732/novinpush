@@ -39,6 +39,7 @@ import { KeyboardShortcutsModal } from './components/common/KeyboardShortcutsMod
 import { useGlobalKeyboardSystem } from './hooks/useGlobalKeyboardSystem';
 import { Invoice } from './types/accounting';
 import { toPersianDigits } from './utils/dateUtils';
+import { applyAppFont } from './utils/appFonts';
 
 import {
   LayoutDashboard,
@@ -163,6 +164,10 @@ const AccountingApp: React.FC = () => {
   const [isCustomizeNavOpen, setIsCustomizeNavOpen] = useState(false);
   const [editingSlotIndex, setEditingSlotIndex] = useState<0 | 1 | 2>(0);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
+
+  useEffect(() => {
+    applyAppFont(settings.appFontFamily);
+  }, [settings.appFontFamily]);
 
   const pendingCashClosingsCount = cashRegisterClosings.filter(
     (c) => c.status === 'pending_approval'

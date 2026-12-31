@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Invoice } from '../../types/accounting';
 import { useAccounting } from '../../context/AccountingContext';
 import { formatCurrency, numberToWordsPersian } from '../../utils/dateUtils';
+import { formatInvoiceSeriesCode } from '../../utils/sequenceUtils';
 import { PinchZoomReportWrapper } from '../common/PinchZoomReportWrapper';
 import { Printer, X, Building2, CheckCircle2, Send, Loader2 } from 'lucide-react';
 
@@ -60,16 +62,21 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
 
   const isSalesType = invoice.type === 'sales' || invoice.type === 'sales_return';
 
-  return (
-    <div className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-3 z-50 overflow-hidden">
-      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col border border-[#E5E5DF] overflow-hidden">
+  const modalContent = (
+    <div
+      dir="rtl"
+      className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] px-0 pb-0 sm:p-3 z-[100] overflow-hidden"
+    >
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-4xl max-h-full sm:max-h-[92dvh] flex flex-col border border-[#E5E5DF] overflow-hidden">
         {/* Top Control Bar (Hidden on Print) */}
         <div className="no-print px-5 py-3.5 border-b border-[#E5E5DF] flex flex-wrap items-center justify-between gap-2 bg-[#FBFBF9] rounded-t-2xl">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#ECF5F3] border border-[#C6E2DC] text-[#0F5C52] flex items-center justify-center">
               <Printer className="w-4 h-4" />
             </div>
-            <h3 className="font-bold text-[#171717] text-sm">پیش‌نمایش و چاپ فاکتور شماره {invoice.invoiceNumber}</h3>
+            <h3 className="font-bold text-[#171717] text-sm">
+              پیش‌نمایش و چاپ فاکتور شماره {formatInvoiceSeriesCode(invoice.type, invoice.invoiceNumber)}
+            </h3>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -140,7 +147,9 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
               <div className="text-left text-xs space-y-1 font-mono">
                 <div>
                   <span className="text-slate-600 font-sans font-medium text-[11px]">شماره فاکتور: </span>
-                  <span className="font-bold text-slate-900">{invoice.invoiceNumber}</span>
+                  <span className="font-bold text-slate-900">
+                    {formatInvoiceSeriesCode(invoice.type, invoice.invoiceNumber)}
+                  </span>
                 </div>
                 <div>
                   <span className="text-slate-600 font-sans font-medium text-[11px]">تاریخ: </span>
@@ -403,4 +412,9 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

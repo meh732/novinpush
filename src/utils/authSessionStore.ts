@@ -52,7 +52,7 @@ export function getAuthHeaders(extra?: Record<string, string>): Record<string, s
 }
 
 export function checkInMemoryPermission(
-  key: 'canCreate' | 'canEdit' | 'canDelete' | 'canApprovePayments' | 'canManageWarehouses' | 'canExportReports' | 'canManageUsers' | 'canManageBackupAndYearEnd'
+  key: 'canCreate' | 'canEdit' | 'canDelete' | 'canApprovePayments' | 'canManageWarehouses' | 'canExportReports' | 'canManageUsers' | 'canManageBackupAndYearEnd' | 'canViewBuyPrice'
 ): boolean {
   if (!hasConfiguredUsers) return true;
   if (!activeUser) return false;

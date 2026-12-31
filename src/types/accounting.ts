@@ -348,7 +348,16 @@ export interface CompanySettings {
   };
   labelTemplate?: LabelTemplateSettings;
   storePrint?: StorePrintSettings;
+  appFontFamily?: AppFontKey;
 }
+
+export type AppFontKey =
+  | 'vazirmatn'
+  | 'ibm_plex'
+  | 'readex_pro'
+  | 'baloo'
+  | 'cairo'
+  | 'noto_naskh';
 
 export interface StorePrintSettings {
   storeTitle?: string;
@@ -393,6 +402,7 @@ export interface StorePrintSettings {
   tagShowTitle?: boolean;
   tagShowPrice?: boolean;
   tagShowCode?: boolean;
+  tagShowProductCode?: boolean;
   tagStoreFontPt?: number;
   tagTitleFontPt?: number;
   tagCodeFontPt?: number;
@@ -930,6 +940,7 @@ export interface AppUserPermissions {
   canExportReports: boolean;
   canManageUsers: boolean;
   canManageBackupAndYearEnd: boolean;
+  canViewBuyPrice?: boolean;
 }
 
 export interface AppUserProfile {

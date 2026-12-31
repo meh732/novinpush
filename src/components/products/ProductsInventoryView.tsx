@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAccounting } from '../../context/AccountingContext';
+import { useAuth } from '../../context/AuthContext';
 import { Product, ProductKind } from '../../types/accounting';
 import {
   formatCurrency,
@@ -51,6 +52,8 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
     addProductCategory,
     settings,
   } = useAccounting();
+  const { currentUser, hasUsers, hasPermission } = useAuth();
+  const canViewBuyPrice = !hasUsers || currentUser?.role === 'admin' || hasPermission('canViewBuyPrice');
 
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -167,7 +170,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
         categoryTitle: finalCategoryTitle,
         productKind: 'apparel' as ProductKind,
         unit: finalUnit,
-        buyPrice,
+        buyPrice: canViewBuyPrice ? buyPrice : productToEdit.buyPrice,
         salePrice,
         initialStock: stockQuantity,
         reorderPoint,
@@ -304,13 +307,19 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
       )}
 
       {/* Cohesive Horizontal Ledger Strip */}
-      <div className="bg-white rounded-xl border border-[#E5E5DF] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#EFEFEA]">
-        <div className="p-4">
-          <div className="text-[11px] font-medium text-[#5C5C57]">ارزش موجودی (بهای خرید)</div>
-          <div className="text-base sm:text-lg font-bold text-[#171717] font-mono tabular-nums mt-1">
-            {formatCurrency(totalInventoryValue, settings.currency)}
+      <div
+        className={`bg-white rounded-xl border border-[#E5E5DF] grid grid-cols-1 ${
+          canViewBuyPrice ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+        } divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#EFEFEA]`}
+      >
+        {canViewBuyPrice && (
+          <div className="p-4">
+            <div className="text-[11px] font-medium text-[#5C5C57]">ارزش موجودی (بهای خرید)</div>
+            <div className="text-base sm:text-lg font-bold text-[#171717] font-mono tabular-nums mt-1">
+              {formatCurrency(totalInventoryValue, settings.currency)}
+            </div>
           </div>
-        </div>
+        )}
         <div className="p-4">
           <div className="text-[11px] font-medium text-[#5C5C57]">جمع اقلام موجود</div>
           <div className="text-base sm:text-lg font-bold text-[#171717] font-mono tabular-nums mt-1">
@@ -385,7 +394,9 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 <th className="py-3 px-3 min-w-[220px]">عنوان کالا / خدمت</th>
                 <th className="py-3 px-3 w-32">گروه کالا</th>
                 <th className="py-3 px-3 w-20 text-center">واحد</th>
-                <th className="py-3 px-3 text-left w-32">قیمت خرید ({settings.currency})</th>
+                {canViewBuyPrice && (
+                  <th className="py-3 px-3 text-left w-32">قیمت خرید ({settings.currency})</th>
+                )}
                 <th className="py-3 px-3 text-left w-32">قیمت فروش ({settings.currency})</th>
                 <th className="py-3 px-3 text-center w-24">اول دوره</th>
                 <th className="py-3 px-3 text-center w-28">موجودی فعلی انبار</th>
@@ -412,9 +423,11 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                     <td className="py-3 px-3 text-center text-slate-700 font-semibold whitespace-nowrap">
                       {getProductDisplayUnit(p)}
                     </td>
-                    <td className="py-3 px-3 font-mono text-slate-700 text-left tabular-nums">
-                      {formatCurrency(cardex.effectiveBuyPrice, settings.currency)}
-                    </td>
+                    {canViewBuyPrice && (
+                      <td className="py-3 px-3 font-mono text-slate-700 text-left tabular-nums">
+                        {formatCurrency(cardex.effectiveBuyPrice, settings.currency)}
+                      </td>
+                    )}
                     <td className="py-3 px-3 font-mono font-bold text-slate-900 text-left tabular-nums">
                       {formatCurrency(p.salePrice, settings.currency)}
                     </td>
@@ -561,7 +574,7 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl">
+              <div className={`grid grid-cols-1 ${canViewBuyPrice ? 'sm:grid-cols-2' : ''} gap-3 p-3 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl`}>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                     واحد شمارش فروشگاه
@@ -579,35 +592,39 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="flex flex-col justify-center">
-                  <div className="text-[11px] text-[#5C5C57]">حاشیه سود برآوردی فروش</div>
-                  <div className="text-sm font-bold text-[#0F5C52] font-mono tabular-nums mt-0.5">
-                    {buyPrice > 0 && salePrice > 0
-                      ? `${Math.round(((salePrice - buyPrice) / buyPrice) * 100)}٪ (${formatCurrency(salePrice - buyPrice, settings.currency)})`
-                      : 'قیمت خرید و فروش را وارد کنید'}
+                {canViewBuyPrice && (
+                  <div className="flex flex-col justify-center">
+                    <div className="text-[11px] text-[#5C5C57]">حاشیه سود برآوردی فروش</div>
+                    <div className="text-sm font-bold text-[#0F5C52] font-mono tabular-nums mt-0.5">
+                      {buyPrice > 0 && salePrice > 0
+                        ? `${Math.round(((salePrice - buyPrice) / buyPrice) * 100)}٪ (${formatCurrency(salePrice - buyPrice, settings.currency)})`
+                        : 'قیمت خرید و فروش را وارد کنید'}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">قیمت خرید ({settings.currency})</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    dir="ltr"
-                    value={formatNumberWithCommas(buyPrice)}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => setBuyPrice(parseNumberFromInput(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono font-bold text-left"
-                    required
-                  />
-                  {buyPrice > 0 && (
-                    <div className="text-[10px] text-amber-800 mt-0.5 font-medium">
-                      {numberToWordsPersian(buyPrice)} {settings.currency}
-                    </div>
-                  )}
-                </div>
+              <div className={`grid ${canViewBuyPrice ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
+                {canViewBuyPrice && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">قیمت خرید ({settings.currency})</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
+                      value={formatNumberWithCommas(buyPrice)}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setBuyPrice(parseNumberFromInput(e.target.value))}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono font-bold text-left"
+                      required
+                    />
+                    {buyPrice > 0 && (
+                      <div className="text-[10px] text-amber-800 mt-0.5 font-medium">
+                        {numberToWordsPersian(buyPrice)} {settings.currency}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">قیمت فروش ({settings.currency})</label>
                   <input

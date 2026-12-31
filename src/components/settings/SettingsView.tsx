@@ -38,6 +38,7 @@ import {
   Tag,
   Wand2,
   Receipt,
+  Type,
 } from 'lucide-react';
 import { BackupManagerModal } from '../backup/BackupManagerModal';
 import { YearEndClosingModal } from '../yearEnd/YearEndClosingModal';
@@ -47,7 +48,8 @@ import { TwoStepDataWipeModal } from './TwoStepDataWipeModal';
 import { UsersAndAuditView } from '../users/UsersAndAuditView';
 import { useAuth } from '../../context/AuthContext';
 import type { ElectronServerStatus } from '../../vite-env';
-import type { BotGroupChannel } from '../../types/accounting';
+import type { AppFontKey, BotGroupChannel } from '../../types/accounting';
+import { APP_FONT_OPTIONS, applyAppFont, getAppFontOption } from '../../utils/appFonts';
 import { joinAdminSlots, splitAdminSlots } from '../../utils/botBackupService';
 import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
 import { downloadWindowsXp80AutoSetupBat } from '../../utils/xp80AutoSetup';
@@ -157,6 +159,9 @@ export const SettingsView: React.FC = () => {
   const [invoiceFooterNote, setInvoiceFooterNote] = useState(
     settings.invoiceFooterNote || 'کلیه اجناس فروخته شده طبق شرایط گارانتی معتبر شرکت می‌باشد. از اعتماد شما سپاسگزاریم.'
   );
+  const [appFontFamily, setAppFontFamily] = useState<AppFontKey>(
+    getAppFontOption(settings.appFontFamily).key
+  );
 
   // Dedicated XP-80 Thermal Receipt Printer Settings (completely separate from POSTEK label settings)
   const [receiptHeaderTitle, setReceiptHeaderTitle] = useState(
@@ -212,6 +217,9 @@ export const SettingsView: React.FC = () => {
   const [tagShowTitle, setTagShowTitle] = useState<boolean>(initialTagSettings.showTitle);
   const [tagShowPrice, setTagShowPrice] = useState<boolean>(initialTagSettings.showPrice);
   const [tagShowCode, setTagShowCode] = useState<boolean>(initialTagSettings.showCode);
+  const [tagShowProductCode, setTagShowProductCode] = useState<boolean>(
+    initialTagSettings.showProductCode
+  );
   const [tagStoreFontPt, setTagStoreFontPt] = useState<number>(initialTagSettings.storeFontPt);
   const [tagTitleFontPt, setTagTitleFontPt] = useState<number>(initialTagSettings.titleFontPt);
   const [tagCodeFontPt, setTagCodeFontPt] = useState<number>(initialTagSettings.codeFontPt);
@@ -417,6 +425,7 @@ export const SettingsView: React.FC = () => {
     setContinueChequeBackNumberAcrossYears(
       settings.numbering?.continueChequeBackNumberAcrossYears ?? false
     );
+    setAppFontFamily(getAppFontOption(settings.appFontFamily).key);
   }, [settings]);
 
   const buildBotBackupPayload = () => ({
@@ -491,6 +500,7 @@ export const SettingsView: React.FC = () => {
       postalCode,
       address,
       invoiceFooterNote,
+      appFontFamily,
       warehouseWorkflow: {
         requireReceiptBeforePurchase: false,
         exemptYarnFromReceipt: true,
@@ -508,7 +518,7 @@ export const SettingsView: React.FC = () => {
         autoOpenReceiptPrint,
         showCashierOnReceipt,
         showBarcodeOnReceipt,
-        receiptTopSpaceMm: Math.max(0, Math.min(50, Number(receiptTopSpaceMm) || 0)),
+        receiptTopSpaceMm: Math.max(-50, Math.min(50, Number(receiptTopSpaceMm) || 0)),
         receiptBottomFeedMm: Math.max(0, Math.min(60, Number(receiptBottomFeedMm) || 0)),
         receiptContentWidthMm: Math.max(40, Math.min(receiptPaperWidthMm === 58 ? 56 : 78, Number(receiptContentWidthMm) || 68)),
         receiptPaddingXMm: Math.max(0, Math.min(10, Number(receiptPaddingXMm) || 0)),
@@ -531,6 +541,7 @@ export const SettingsView: React.FC = () => {
         tagShowTitle,
         tagShowPrice,
         tagShowCode,
+        tagShowProductCode,
         tagStoreFontPt: Math.max(3.5, Math.min(16, Number(tagStoreFontPt) || 5)),
         tagTitleFontPt: Math.max(3.5, Math.min(18, Number(tagTitleFontPt) || 5.5)),
         tagCodeFontPt: Math.max(3.5, Math.min(14, Number(tagCodeFontPt) || 5)),
@@ -949,6 +960,62 @@ export const SettingsView: React.FC = () => {
             />
           </div>
 
+          {/* App-wide Persian Font Picker */}
+          <div className="p-4 bg-[#FBFBF9] rounded-xl border border-[#EFEFEA] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Type className="w-4 h-4 text-[#0F5C52] shrink-0" />
+                <div>
+                  <div className="font-bold text-[#171717] text-xs">فونت فارسی کل برنامه، فیش‌ها و گزارش‌ها</div>
+                  <div className="text-[11px] text-[#5C5C57] mt-0.5">
+                    با انتخاب هر فونت، ظاهر تمام صفحات، فاکتورها، فیش پرینتر و گزارش‌های PDF بلافاصله تغییر می‌کند.
+                  </div>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold text-[#0F5C52] bg-[#ECF5F3] border border-[#C6E2DC] px-2.5 py-1 rounded-lg">
+                فونت فعال: {getAppFontOption(appFontFamily).label}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {APP_FONT_OPTIONS.map((fontOpt) => {
+                const isSelected = appFontFamily === fontOpt.key;
+                return (
+                  <button
+                    key={fontOpt.key}
+                    type="button"
+                    onClick={() => {
+                      setAppFontFamily(fontOpt.key);
+                      applyAppFont(fontOpt.key);
+                      updateSettings({ appFontFamily: fontOpt.key });
+                    }}
+                    style={{ fontFamily: fontOpt.cssStack }}
+                    className={`text-right p-3 rounded-xl border transition flex flex-col justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-[#ECF5F3] border-[#0F5C52] ring-1 ring-[#0F5C52]/25 shadow-2xs'
+                        : 'bg-white border-[#E5E5DF] hover:border-[#0F5C52]/50 hover:bg-[#F7F9F8]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-[#171717]">{fontOpt.label}</div>
+                        <div className="text-[10.5px] text-[#5C5C57] mt-0.5">{fontOpt.subtitle}</div>
+                      </div>
+                      {isSelected && (
+                        <span className="w-5 h-5 rounded-full bg-[#0F5C52] text-white flex items-center justify-center shrink-0">
+                          <Check className="w-3 h-3" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="pt-2 border-t border-[#EFEFEA] text-[12px] font-semibold text-[#262624] truncate">
+                      {fontOpt.sampleText}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Automation Checkbox */}
           <div className="p-3.5 bg-[#FBFBF9] rounded-xl border border-[#EFEFEA]">
             <label className="flex items-start gap-2.5 cursor-pointer">
@@ -1125,17 +1192,38 @@ export const SettingsView: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-[11px] tabular-nums">
                 <div>
-                  <label className="block font-semibold text-[#5C5C57] mb-1">خالی بالا (mm)</label>
-                  <input
-                    type="number"
-                    step="1"
-                    min={0}
-                    max={50}
-                    dir="ltr"
-                    value={receiptTopSpaceMm}
-                    onChange={(e) => setReceiptTopSpaceMm(Math.max(0, Math.min(50, Number(e.target.value) || 0)))}
-                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
-                  />
+                  <label className="block font-semibold text-[#5C5C57] mb-1">فاصله بالا (mm)</label>
+                  <div className="flex items-center gap-0.5" dir="ltr">
+                    <button
+                      type="button"
+                      onClick={() => setReceiptTopSpaceMm((v) => Math.max(-50, v - 1))}
+                      className="w-6 h-8 shrink-0 rounded-lg border border-[#D4D4CC] bg-white hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      step="1"
+                      min={-50}
+                      max={50}
+                      dir="ltr"
+                      value={receiptTopSpaceMm}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n)) {
+                          setReceiptTopSpaceMm(Math.max(-50, Math.min(50, n)));
+                        }
+                      }}
+                      className="ledger-input py-1.5 px-1 text-xs bg-white text-center font-mono font-bold min-w-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setReceiptTopSpaceMm((v) => Math.min(50, v + 1))}
+                      className="w-6 h-8 shrink-0 rounded-lg border border-[#D4D4CC] bg-white hover:bg-[#EFEFEA] font-bold text-xs text-[#171717]"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block font-semibold text-[#5C5C57] mb-1">خالی پایین (mm)</label>
@@ -1366,6 +1454,15 @@ export const SettingsView: React.FC = () => {
                       className="accent-[#0F5C52]"
                     />
                     <span>قیمت فروش</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tagShowProductCode}
+                      onChange={(e) => setTagShowProductCode(e.target.checked)}
+                      className="accent-[#0F5C52]"
+                    />
+                    <span>کد کالا (CL)</span>
                   </label>
                 </div>
               </div>

@@ -94,6 +94,7 @@ function getDefaultPermissionsForRole(role) {
       canExportReports: true,
       canManageUsers: true,
       canManageBackupAndYearEnd: true,
+      canViewBuyPrice: true,
     };
   }
   if (role === 'accountant') {
@@ -107,6 +108,7 @@ function getDefaultPermissionsForRole(role) {
       canExportReports: true,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   if (role === 'warehouse') {
@@ -120,6 +122,21 @@ function getDefaultPermissionsForRole(role) {
       canExportReports: true,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
+    };
+  }
+  if (role === 'warehouse_clerk') {
+    return {
+      sections: ['dashboard', 'warehouses', 'products'],
+      canCreate: true,
+      canEdit: false,
+      canDelete: false,
+      canApprovePayments: false,
+      canManageWarehouses: true,
+      canExportReports: false,
+      canManageUsers: false,
+      canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   if (role === 'sales') {
@@ -133,6 +150,7 @@ function getDefaultPermissionsForRole(role) {
       canExportReports: false,
       canManageUsers: false,
       canManageBackupAndYearEnd: false,
+      canViewBuyPrice: false,
     };
   }
   return {
@@ -145,11 +163,12 @@ function getDefaultPermissionsForRole(role) {
     canExportReports: true,
     canManageUsers: false,
     canManageBackupAndYearEnd: false,
+    canViewBuyPrice: false,
   };
 }
 
 function sanitizePermissions(role, rawPerms) {
-  const normalizedRole = ['admin', 'accountant', 'warehouse', 'sales', 'viewer'].includes(role)
+  const normalizedRole = ['admin', 'accountant', 'warehouse', 'warehouse_clerk', 'sales', 'viewer', 'custom'].includes(role)
     ? role
     : 'viewer';
   if (normalizedRole === 'admin') {
@@ -170,6 +189,7 @@ function sanitizePermissions(role, rawPerms) {
     canExportReports: Boolean(src.canExportReports),
     canManageUsers: Boolean(src.canManageUsers),
     canManageBackupAndYearEnd: Boolean(src.canManageBackupAndYearEnd),
+    canViewBuyPrice: Boolean(src.canViewBuyPrice),
   };
 }
 

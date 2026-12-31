@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAccounting } from '../../context/AccountingContext';
 import {
   getCurrentShamsiDate,
@@ -111,9 +112,12 @@ export const ReceiptPaymentModal: React.FC<ReceiptPaymentModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 bg-neutral-950/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-      <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-xl max-h-[92dvh] flex flex-col border border-[#E5E5DF] overflow-hidden pb-safe">
+  const modalContent = (
+    <div
+      dir="rtl"
+      className="fixed inset-0 bg-neutral-950/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4 z-[100]"
+    >
+      <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-xl max-h-full sm:max-h-[92dvh] flex flex-col border border-[#E5E5DF] overflow-hidden">
         {/* Clean Editorial Header */}
         <div className="px-5 py-4 border-b border-[#EFEFEA] flex items-start justify-between gap-4 shrink-0">
           <div>
@@ -232,7 +236,7 @@ export const ReceiptPaymentModal: React.FC<ReceiptPaymentModalProps> = ({
               <label className="ledger-label">روش جابه‌جایی وجه</label>
               <div className="grid grid-cols-3 gap-1 bg-[#F2F2EE] p-1 rounded-xl">
                 {[
-                  { id: 'bank', label: 'بانک / حواله' },
+                  { id: 'bank', label: 'کارت‌به‌کارت / بانک' },
                   { id: 'pos', label: 'کارتخوان POS' },
                   { id: 'cash', label: 'صندوق نقدی' },
                 ].map((m) => (
@@ -329,7 +333,7 @@ export const ReceiptPaymentModal: React.FC<ReceiptPaymentModalProps> = ({
           </div>
 
           {/* Sticky Footer */}
-          <div className="px-5 py-3.5 bg-[#FBFBF9] flex items-center justify-end gap-2.5 shrink-0">
+          <div className="sticky bottom-0 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-[#FBFBF9] border-t border-[#EFEFEA] flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -348,4 +352,6 @@ export const ReceiptPaymentModal: React.FC<ReceiptPaymentModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

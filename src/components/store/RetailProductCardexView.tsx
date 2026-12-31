@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useAccounting } from '../../context/AccountingContext';
+import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, toPersianDigits } from '../../utils/dateUtils';
 import { calculateProductCardex } from '../../utils/financialCalculations';
 import { matchesProductQuery } from '../../utils/productSearch';
@@ -10,12 +11,15 @@ import {
   Printer,
   AlertTriangle,
   Package,
+  Lock,
 } from 'lucide-react';
 
 type MovementFilter = 'all' | 'in' | 'out' | 'adjustment';
 
 export const RetailProductCardexView: React.FC = () => {
   const { products, invoices, settings } = useAccounting();
+  const { currentUser, hasUsers, hasPermission } = useAuth();
+  const canViewBuyPrice = !hasUsers || currentUser?.role === 'admin' || hasPermission('canViewBuyPrice');
   const currency = settings.currency || 'تومان';
   const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id || '');
   const [search, setSearch] = useState('');
@@ -145,9 +149,11 @@ export const RetailProductCardexView: React.FC = () => {
                   <span>
                     کد: <strong className="font-mono text-[#171717]">{activeProduct.code}</strong>
                   </span>
-                  <span>
-                    خرید میانگین: <strong>{formatCurrency(cardex.effectiveBuyPrice || activeProduct.buyPrice, currency)}</strong>
-                  </span>
+                  {canViewBuyPrice && (
+                    <span>
+                      خرید میانگین: <strong>{formatCurrency(cardex.effectiveBuyPrice || activeProduct.buyPrice, currency)}</strong>
+                    </span>
+                  )}
                   <span>
                     قیمت فروش: <strong className="text-[#0F5C52]">{formatCurrency(activeProduct.salePrice, currency)}</strong>
                   </span>
@@ -163,6 +169,13 @@ export const RetailProductCardexView: React.FC = () => {
                 <span>چاپ / اکسل / PDF</span>
               </button>
             </div>
+
+            {!canViewBuyPrice && (
+              <div className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                <Lock className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                <span>فی خرید و ارزش ریالی موجودی فقط برای مدیر یا کاربران مجاز نمایش داده می‌شود.</span>
+              </div>
+            )}
 
             {/* 4-Card KPI Strip */}
             <div className="p-4 pb-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums border-b border-[#EFEFEA]">
@@ -185,13 +198,17 @@ export const RetailProductCardexView: React.FC = () => {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-white border-2 border-[#0F5C52]/30">
-                <div className="text-[10.5px] text-[#0F5C52] font-semibold">مانده و ارزش فعلی</div>
+                <div className="text-[10.5px] text-[#0F5C52] font-semibold">
+                  {canViewBuyPrice ? 'مانده و ارزش فعلی' : 'مانده فعلی انبار'}
+                </div>
                 <div className="text-sm sm:text-base font-extrabold text-[#171717] mt-0.5">
                   {toPersianDigits(cardex.currentStock)} {activeProduct.unit}
                 </div>
-                <div className="text-[10px] text-[#5C5C57] mt-0.5">
-                  {formatCurrency(cardex.currentStockValue, currency)}
-                </div>
+                {canViewBuyPrice && (
+                  <div className="text-[10px] text-[#5C5C57] mt-0.5">
+                    {formatCurrency(cardex.currentStockValue, currency)}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -235,21 +252,31 @@ export const RetailProductCardexView: React.FC = () => {
                     <th className="py-2.5 px-3 font-semibold">طرف حساب / توضیح</th>
                     <th className="py-2.5 px-2.5 font-semibold text-center w-16">ورود</th>
                     <th className="py-2.5 px-2.5 font-semibold text-center w-16">خروج</th>
-                    <th className="py-2.5 px-2.5 font-semibold text-left w-24">فی</th>
+                    <th className="py-2.5 px-2.5 font-semibold text-left w-24">
+                      {canViewBuyPrice ? 'فی' : 'فی فروش'}
+                    </th>
                     <th className="py-2.5 px-2.5 font-semibold text-center w-16">مانده</th>
-                    <th className="py-2.5 px-3 font-semibold text-left w-28">ارزش مانده</th>
+                    {canViewBuyPrice && (
+                      <th className="py-2.5 px-3 font-semibold text-left w-28">ارزش مانده</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFEFEA] tabular-nums">
                   {visibleRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-[#8A8A82]">
+                      <td colSpan={canViewBuyPrice ? 8 : 7} className="py-12 text-center text-[#8A8A82]">
                         گردشی مطابق این فیلتر برای این کالا ثبت نشده است.
                       </td>
                     </tr>
                   ) : (
                     visibleRows.map((row) => {
+                      const isCostRow =
+                        row.id === 'init-stock' ||
+                        row.id.startsWith('inv-pur-') ||
+                        row.id.startsWith('inv-ret-pur-') ||
+                        row.id.startsWith('adj-');
                       const unitPrice = row.inQuantity > 0 ? row.inUnitPrice : row.outUnitPrice;
+                      const showPrice = canViewBuyPrice || !isCostRow;
                       return (
                         <tr
                           key={row.id}
@@ -283,7 +310,7 @@ export const RetailProductCardexView: React.FC = () => {
                             {row.outQuantity > 0 ? `-${toPersianDigits(row.outQuantity)}` : '—'}
                           </td>
                           <td className="py-2.5 px-2.5 text-left font-mono text-[#5C5C57] whitespace-nowrap">
-                            {unitPrice > 0 ? formatCurrency(unitPrice, '') : '—'}
+                            {showPrice ? (unitPrice > 0 ? formatCurrency(unitPrice, '') : '—') : 'محدود'}
                           </td>
                           <td
                             className={`py-2.5 px-2.5 text-center font-mono font-extrabold ${
@@ -292,9 +319,11 @@ export const RetailProductCardexView: React.FC = () => {
                           >
                             {toPersianDigits(row.remainingQuantity)}
                           </td>
-                          <td className="py-2.5 px-3 text-left font-mono font-semibold text-[#171717] whitespace-nowrap">
-                            {formatCurrency(row.remainingValue, '')}
-                          </td>
+                          {canViewBuyPrice && (
+                            <td className="py-2.5 px-3 text-left font-mono font-semibold text-[#171717] whitespace-nowrap">
+                              {formatCurrency(row.remainingValue, '')}
+                            </td>
+                          )}
                         </tr>
                       );
                     })

@@ -2,6 +2,11 @@ import ExcelJS from 'exceljs';
 import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { getCurrentShamsiDate } from './dateUtils';
+import {
+  GOOGLE_PERSIAN_FONTS_HREF,
+  getActiveAppFontPrimaryName,
+  getActiveAppFontStack,
+} from './appFonts';
 
 export interface ExportColumn {
   header: string;
@@ -685,6 +690,7 @@ function buildStyledReportHtml(report: PdfReportDefinition, forCanvas = false): 
   <meta charset="UTF-8" />
   <title>${escapeHtml(report.reportTitle)} - ${escapeHtml(report.companyName)}</title>
   <link rel="stylesheet" href="${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/vazirmatn.css" />
+  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
   <style>
     @page {
       size: ${orientation};
@@ -692,7 +698,7 @@ function buildStyledReportHtml(report: PdfReportDefinition, forCanvas = false): 
     }
     * {
       box-sizing: border-box;
-      font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif;
+      font-family: ${getActiveAppFontStack()};
       -webkit-font-smoothing: antialiased;
     }
     html, body {
@@ -873,7 +879,7 @@ function buildStyledReportHtml(report: PdfReportDefinition, forCanvas = false): 
     .align-left { text-align: left; padding-left: 8px; }
     .mono {
       font-variant-numeric: tabular-nums;
-      font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+      font-family: ${getActiveAppFontStack()};
       white-space: nowrap;
     }
     .num-cell {
@@ -1029,12 +1035,22 @@ export async function exportStructuredPdf(report: PdfReportDefinition): Promise<
       const waitFonts = async () => {
         try {
           if (doc.fonts?.load) {
-            await Promise.allSettled([
+            const activeFont = getActiveAppFontPrimaryName();
+            const fontQueries = [
               doc.fonts.load('400 11px Vazirmatn'),
               doc.fonts.load('600 11px Vazirmatn'),
               doc.fonts.load('700 11px Vazirmatn'),
               doc.fonts.load('800 14px Vazirmatn'),
-            ]);
+            ];
+            if (activeFont && activeFont !== 'Vazirmatn') {
+              fontQueries.push(
+                doc.fonts.load(`400 11px "${activeFont}"`),
+                doc.fonts.load(`600 11px "${activeFont}"`),
+                doc.fonts.load(`700 11px "${activeFont}"`),
+                doc.fonts.load(`800 14px "${activeFont}"`)
+              );
+            }
+            await Promise.allSettled(fontQueries);
           }
           if (doc.fonts?.ready) {
             await doc.fonts.ready;
@@ -1148,12 +1164,22 @@ async function rasterizeHtmlInIframe(
       const waitFonts = async () => {
         try {
           if (doc.fonts?.load) {
-            await Promise.allSettled([
+            const activeFont = getActiveAppFontPrimaryName();
+            const fontQueries = [
               doc.fonts.load('400 11px Vazirmatn'),
               doc.fonts.load('600 11px Vazirmatn'),
               doc.fonts.load('700 11px Vazirmatn'),
               doc.fonts.load('800 14px Vazirmatn'),
-            ]);
+            ];
+            if (activeFont && activeFont !== 'Vazirmatn') {
+              fontQueries.push(
+                doc.fonts.load(`400 11px "${activeFont}"`),
+                doc.fonts.load(`600 11px "${activeFont}"`),
+                doc.fonts.load(`700 11px "${activeFont}"`),
+                doc.fonts.load(`800 14px "${activeFont}"`)
+              );
+            }
+            await Promise.allSettled(fontQueries);
           }
           if (doc.fonts?.ready) {
             await doc.fonts.ready;

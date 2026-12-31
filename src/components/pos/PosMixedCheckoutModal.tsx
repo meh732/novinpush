@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BankAccount, Contact, MultiSettlement } from '../../types/accounting';
 import {
   formatCurrency,
@@ -70,13 +71,23 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     () => bankAccounts.filter((b) => b.type === 'cash' && b.isActive),
     [bankAccounts]
   );
-  const posAccounts = useMemo(
+  const explicitPosAccounts = useMemo(
     () => bankAccounts.filter((b) => b.type === 'pos' && b.isActive),
     [bankAccounts]
   );
-  const bankTransferAccounts = useMemo(
+  const explicitBankAccounts = useMemo(
     () => bankAccounts.filter((b) => b.type === 'bank' && b.isActive),
     [bankAccounts]
+  );
+  // Always keep POS and Card-to-Card available as two separate receiving channels
+  // even when the store only registered bank accounts (or only POS accounts)
+  const posAccounts = useMemo(
+    () => (explicitPosAccounts.length > 0 ? explicitPosAccounts : explicitBankAccounts),
+    [explicitPosAccounts, explicitBankAccounts]
+  );
+  const bankTransferAccounts = useMemo(
+    () => (explicitBankAccounts.length > 0 ? explicitBankAccounts : explicitPosAccounts),
+    [explicitBankAccounts, explicitPosAccounts]
   );
 
   // Discount state (amount vs percent)
@@ -110,7 +121,10 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
   // Dynamic split amounts per defined account ID
   const [cashAmounts, setCashAmounts] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
-    if (presetChannel === 'cash' && cashAccounts[0]) {
+    if (
+      (presetChannel === 'cash' || (presetChannel === 'mixed' && !posAccounts[0])) &&
+      cashAccounts[0]
+    ) {
       init[cashAccounts[0].id] = grandTotal;
     }
     return init;
@@ -157,6 +171,9 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     }
     if (presetChannel === 'torobpay') {
       return { group: 'torobpay', id: 'torobpay' };
+    }
+    if (presetChannel === 'mixed' && cashAccounts[0]) {
+      return { group: 'cash', id: cashAccounts[0].id };
     }
     return null;
   });
@@ -455,12 +472,15 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  return (
-    <div className="fixed inset-0 z-50 bg-neutral-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden">
+  const modalContent = (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[100] bg-neutral-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] px-0 pb-0 sm:p-4 overflow-hidden"
+    >
       <div
         role="dialog"
         aria-modal="true"
-        className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden"
+        className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-2xl max-h-full sm:max-h-[92dvh] flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 py-3 border-b border-[#E5E5DF] bg-[#FBFBF9] flex items-center justify-between gap-2 shrink-0">
@@ -681,6 +701,15 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
                   نقدی + کارت‌به‌کارت
                 </button>
               )}
+              {bankTransferAccounts[0] && (
+                <button
+                  type="button"
+                  onClick={() => applyQuickSplit('bank', 'torobpay')}
+                  className="px-2 py-1 rounded-lg bg-[#F7F7F5] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] border border-[#E5E5DF] font-semibold text-[#171717] transition whitespace-nowrap"
+                >
+                  کارت‌به‌کارت + ترب‌پی
+                </button>
+              )}
             </div>
 
             {/* All Defined POS Terminals */}
@@ -701,9 +730,11 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
                         </span>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-[#171717] truncate">
-                            {acc.title}
+                            {explicitPosAccounts.length > 0 ? acc.title : `کارتخوان (${acc.title})`}
                           </div>
-                          <div className="text-[10.5px] text-[#8A8A82]">کارتخوان فروشگاه (POS)</div>
+                          <div className="text-[10.5px] text-[#0F5C52] font-medium">
+                            کارتخوان فروشگاه (POS)
+                          </div>
                         </div>
                       </div>
 
@@ -858,9 +889,13 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
                         </span>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-[#171717] truncate">
-                            {acc.title}
+                            {explicitBankAccounts.length > 0
+                              ? `کارت‌به‌کارت (${acc.title})`
+                              : `کارت‌به‌کارت / واریز به ${acc.title}`}
                           </div>
-                          <div className="text-[10.5px] text-[#8A8A82]">کارت‌به‌کارت / واریز بانکی</div>
+                          <div className="text-[10.5px] text-[#1D4ED8] font-medium">
+                            کارت‌به‌کارت / واریز بانکی (جدا از کارتخوان)
+                          </div>
                         </div>
                       </div>
 
@@ -1109,4 +1144,9 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useAccounting } from '../../context/AccountingContext';
+import { useAuth } from '../../context/AuthContext';
 import { Invoice, InvoiceType } from '../../types/accounting';
 import { formatCurrency } from '../../utils/dateUtils';
+import { formatInvoiceSeriesCode } from '../../utils/sequenceUtils';
 import { InvoicePrintModal } from './InvoicePrintModal';
 import { InvoiceModal } from './InvoiceModal';
 import { ThermalReceiptPrintModal } from '../pos/ThermalReceiptPrintModal';
@@ -15,16 +17,28 @@ import {
   Trash2,
   Barcode,
   Receipt,
+  ShoppingBag,
+  PackagePlus,
+  Lock,
 } from 'lucide-react';
 
 interface InvoicesViewProps {
   initialFilter?: InvoiceType | 'all';
 }
 
-export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all' }) => {
-  const { invoices, deleteInvoice, settings } = useAccounting();
+type InvoiceLedgerSection = 'sales' | 'purchase';
 
-  const [activeTypeTab, setActiveTypeTab] = useState<InvoiceType | 'all'>(initialFilter);
+export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'sales' }) => {
+  const { invoices, deleteInvoice, settings } = useAccounting();
+  const { currentUser, hasUsers, hasPermission } = useAuth();
+  const canViewBuyPrice = !hasUsers || currentUser?.role === 'admin' || hasPermission('canViewBuyPrice');
+
+  const [section, setSection] = useState<InvoiceLedgerSection>(() =>
+    initialFilter === 'purchase' || initialFilter === 'purchase_return' ? 'purchase' : 'sales'
+  );
+  const [subFilter, setSubFilter] = useState<'main' | 'return' | 'both'>(() =>
+    initialFilter === 'sales_return' || initialFilter === 'purchase_return' ? 'return' : 'main'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<Invoice | null>(null);
   const [selectedThermalInvoice, setSelectedThermalInvoice] = useState<Invoice | null>(null);
@@ -35,35 +49,45 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
   const [skipTypeSelector, setSkipTypeSelector] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // Filter invoices
+  const salesInvoices = invoices.filter((i) => i.type === 'sales');
+  const salesReturnInvoices = invoices.filter((i) => i.type === 'sales_return');
+  const purchaseInvoices = invoices.filter((i) => i.type === 'purchase');
+  const purchaseReturnInvoices = invoices.filter((i) => i.type === 'purchase_return');
+
+  const isPurchaseSection = section === 'purchase';
+  const mainType: InvoiceType = isPurchaseSection ? 'purchase' : 'sales';
+  const returnType: InvoiceType = isPurchaseSection ? 'purchase_return' : 'sales_return';
+
+  // Filter strictly within the active separated list (Sales vs Purchases)
   const filteredInvoices = invoices.filter((inv) => {
-    const matchType = activeTypeTab === 'all' || inv.type === activeTypeTab;
+    const matchSection =
+      subFilter === 'main'
+        ? inv.type === mainType
+        : subFilter === 'return'
+        ? inv.type === returnType
+        : inv.type === mainType || inv.type === returnType;
+
+    const q = searchQuery.trim();
+    const seriesCode = formatInvoiceSeriesCode(inv.type, inv.invoiceNumber);
     const matchSearch =
-      searchQuery === '' ||
-      inv.invoiceNumber.toString().includes(searchQuery) ||
-      inv.contactName.includes(searchQuery) ||
-      (inv.notes && inv.notes.includes(searchQuery));
-    return matchType && matchSearch;
+      q === '' ||
+      inv.invoiceNumber.toString().includes(q) ||
+      seriesCode.includes(q) ||
+      inv.contactName.includes(q) ||
+      (inv.notes && inv.notes.includes(q));
+    return matchSection && matchSearch;
   });
 
-  // Calculate summary metrics
-  const totalSales = invoices
-    .filter((i) => i.type === 'sales')
-    .reduce((sum, i) => sum + i.grandTotal, 0);
+  // Calculate dedicated summary metrics per separated list
+  const totalSales = salesInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
+  const totalSalesReturns = salesReturnInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
+  const netSales = Math.max(0, totalSales - totalSalesReturns);
 
-  const totalPurchases = invoices
-    .filter((i) => i.type === 'purchase')
-    .reduce((sum, i) => sum + i.grandTotal, 0);
+  const totalPurchases = purchaseInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
+  const totalPurchaseReturns = purchaseReturnInvoices.reduce((sum, i) => sum + i.grandTotal, 0);
+  const netPurchases = Math.max(0, totalPurchases - totalPurchaseReturns);
 
-  const totalSalesReturns = invoices
-    .filter((i) => i.type === 'sales_return')
-    .reduce((sum, i) => sum + i.grandTotal, 0);
-
-  const totalPurchaseReturns = invoices
-    .filter((i) => i.type === 'purchase_return')
-    .reduce((sum, i) => sum + i.grandTotal, 0);
-
-  const handleOpenCreate = (type: InvoiceType = 'sales', skipSelector = true) => {
+  const handleOpenCreate = (type: InvoiceType = mainType, skipSelector = true) => {
     setModalDefaultType(type);
     setSkipTypeSelector(skipSelector);
     setSelectedInvoiceForEdit(null);
@@ -81,89 +105,206 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h1 className="text-base sm:text-lg font-bold text-[#171717] tracking-tight">
-            فاکتورهای خرید و فروش
+            {isPurchaseSection ? 'لیست فاکتورهای خرید (سری خ)' : 'لیست فاکتورهای فروش (سری ف)'}
           </h1>
           <p className="text-[11px] text-[#5C5C57]">
-            صدور فاکتور رسمی، مدیریت تسویه نقدی و نسیه و ثبت خودکار سند حسابداری
+            {isPurchaseSection
+              ? 'شماره‌گذاری و بایگانی مستقل فاکتورهای خرید از تامین‌کنندگان و مرجوعی خرید'
+              : 'شماره‌گذاری و بایگانی مستقل فاکتورهای فروش به مشتریان و مرجوعی فروش'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            onClick={() => {
-              setSelectedInvoiceForEdit(null);
-              setModalDefaultType('sales');
-              setSkipTypeSelector(false);
-              setShowCreateModal(true);
-            }}
-            id="btn-new-invoice"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>ثبت فاکتور جدید</span>
-          </button>
-          <button
-            onClick={() => handleOpenCreate('purchase')}
-            id="btn-new-purchase-invoice"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FBFBF9] text-[#B45309] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
-          >
-            <span>خرید</span>
-          </button>
-          <button
-            onClick={() => handleOpenCreate('sales')}
-            id="btn-new-sales-invoice"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FBFBF9] text-[#0F5C52] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
-          >
-            <span>فروش</span>
-          </button>
+          {!isPurchaseSection ? (
+            <>
+              <button
+                onClick={() => handleOpenCreate('sales', true)}
+                id="btn-new-sales-invoice"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>ثبت فاکتور فروش جدید</span>
+              </button>
+              <button
+                onClick={() => handleOpenCreate('sales_return', true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FEF2F2] text-[#B91C1C] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
+              >
+                <span>مرجوعی فروش</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => handleOpenCreate('purchase', true)}
+                id="btn-new-purchase-invoice"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#B45309] hover:bg-[#92400E] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>ثبت فاکتور خرید جدید</span>
+              </button>
+              <button
+                onClick={() => handleOpenCreate('purchase_return', true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#FBFBF9] text-[#5C5C57] border border-[#E5E5DF] rounded-lg text-xs font-semibold transition whitespace-nowrap"
+              >
+                <span>مرجوعی خرید</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Cohesive Horizontal Ledger Strip */}
-      <div className="bg-white rounded-xl border border-[#E5E5DF] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#EFEFEA]">
-        <div className="px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[#5C5C57]">جمع فروش</div>
-          <div className="text-sm sm:text-base font-bold text-[#15803D] font-mono tabular-nums mt-0.5">
-            {formatCurrency(totalSales, settings.currency)}
-          </div>
-        </div>
-        <div className="px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[#5C5C57]">جمع خرید</div>
-          <div className="text-sm sm:text-base font-bold text-[#171717] font-mono tabular-nums mt-0.5">
-            {formatCurrency(totalPurchases, settings.currency)}
-          </div>
-        </div>
-        <div className="px-3 py-2.5">
-          <div className="text-[11px] font-medium text-[#5C5C57]">مرجوعی از فروش</div>
-          <div className="text-base sm:text-lg font-bold text-[#B91C1C] font-mono tabular-nums mt-1">
-            {formatCurrency(totalSalesReturns, settings.currency)}
-          </div>
-        </div>
-        <div className="p-4">
-          <div className="text-[11px] font-medium text-[#5C5C57]">مرجوعی از خرید</div>
-          <div className="text-base sm:text-lg font-bold text-[#5C5C57] font-mono tabular-nums mt-1">
-            {formatCurrency(totalPurchaseReturns, settings.currency)}
-          </div>
-        </div>
+      {/* Primary Separated Lists Switcher: Sales List vs Purchases List */}
+      <div className="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-xl border border-[#E5E5DF]">
+        <button
+          type="button"
+          onClick={() => {
+            setSection('sales');
+            setSubFilter('main');
+          }}
+          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-xs font-bold transition ${
+            !isPurchaseSection
+              ? 'bg-[#0F5C52] text-white shadow-xs'
+              : 'bg-[#FBFBF9] text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE]'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <ShoppingBag className="w-4 h-4 shrink-0" />
+            <span>لیست فاکتورهای فروش</span>
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded-md font-mono text-[11px] tabular-nums ${
+              !isPurchaseSection ? 'bg-white/20 text-white' : 'bg-white text-[#0F5C52] border border-[#E5E5DF]'
+            }`}
+          >
+            ف ({salesInvoices.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSection('purchase');
+            setSubFilter('main');
+          }}
+          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-xs font-bold transition ${
+            isPurchaseSection
+              ? 'bg-[#B45309] text-white shadow-xs'
+              : 'bg-[#FBFBF9] text-[#5C5C57] hover:text-[#171717] hover:bg-[#F2F2EE]'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <PackagePlus className="w-4 h-4 shrink-0" />
+            <span>لیست فاکتورهای خرید</span>
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded-md font-mono text-[11px] tabular-nums ${
+              isPurchaseSection ? 'bg-white/20 text-white' : 'bg-white text-[#B45309] border border-[#E5E5DF]'
+            }`}
+          >
+            خ ({purchaseInvoices.length})
+          </span>
+        </button>
       </div>
 
-      {/* Ledger Surface: Segmented Tabs, Search, and Open Table */}
+      {/* Dedicated KPI Strip for the Active Section */}
+      {!isPurchaseSection ? (
+        <div className="bg-white rounded-xl border border-[#E5E5DF] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#EFEFEA]">
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">جمع کل فروش</div>
+            <div className="text-sm sm:text-base font-bold text-[#15803D] font-mono tabular-nums mt-0.5">
+              {formatCurrency(totalSales, settings.currency)}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">مرجوعی از فروش</div>
+            <div className="text-sm sm:text-base font-bold text-[#B91C1C] font-mono tabular-nums mt-0.5">
+              {formatCurrency(totalSalesReturns, settings.currency)}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">فروش خالص</div>
+            <div className="text-sm sm:text-base font-bold text-[#0F5C52] font-mono tabular-nums mt-0.5">
+              {formatCurrency(netSales, settings.currency)}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">تعداد فاکتورهای فروش</div>
+            <div className="text-sm sm:text-base font-bold text-[#171717] font-mono tabular-nums mt-0.5">
+              {salesInvoices.length} فقره{' '}
+              <span className="text-[11px] font-sans font-normal text-[#8A8A82]">
+                ({salesReturnInvoices.length} مرجوعی)
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border border-[#E5E5DF] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#EFEFEA]">
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">جمع کل خرید</div>
+            <div className="text-sm sm:text-base font-bold text-[#B45309] font-mono tabular-nums mt-0.5">
+              {canViewBuyPrice ? formatCurrency(totalPurchases, settings.currency) : 'محدود'}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">مرجوعی از خرید</div>
+            <div className="text-sm sm:text-base font-bold text-[#5C5C57] font-mono tabular-nums mt-0.5">
+              {canViewBuyPrice ? formatCurrency(totalPurchaseReturns, settings.currency) : 'محدود'}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">خرید خالص</div>
+            <div className="text-sm sm:text-base font-bold text-[#171717] font-mono tabular-nums mt-0.5">
+              {canViewBuyPrice ? formatCurrency(netPurchases, settings.currency) : 'محدود'}
+            </div>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[#5C5C57]">تعداد فاکتورهای خرید</div>
+            <div className="text-sm sm:text-base font-bold text-[#171717] font-mono tabular-nums mt-0.5">
+              {purchaseInvoices.length} فقره{' '}
+              <span className="text-[11px] font-sans font-normal text-[#8A8A82]">
+                ({purchaseReturnInvoices.length} مرجوعی)
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isPurchaseSection && !canViewBuyPrice && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[11px] text-amber-900">
+          <Lock className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+          <span>مبالغ و فی خرید فقط برای مدیر یا کاربران دارای مجوز مشاهده فی خرید نمایش داده می‌شود.</span>
+        </div>
+      )}
+
+      {/* Ledger Surface: Sub-tabs, Search, and Table */}
       <div className="bg-white rounded-xl border border-[#E5E5DF] overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 border-b border-[#EFEFEA]">
-          {/* Neutral Segmented Tabs */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 sm:p-4 border-b border-[#EFEFEA]">
+          {/* Sub-filter strictly within Sales OR within Purchases */}
           <div className="inline-flex items-center p-1 bg-[#EFEFEA] rounded-xl gap-0.5 overflow-x-auto max-w-full">
             {[
-              { id: 'all', label: 'همه', count: invoices.length },
-              { id: 'sales', label: 'فروش', count: invoices.filter((i) => i.type === 'sales').length },
-              { id: 'purchase', label: 'خرید', count: invoices.filter((i) => i.type === 'purchase').length },
-              { id: 'sales_return', label: 'مرجوعی فروش', count: invoices.filter((i) => i.type === 'sales_return').length },
-              { id: 'purchase_return', label: 'مرجوعی خرید', count: invoices.filter((i) => i.type === 'purchase_return').length },
+              {
+                id: 'main' as const,
+                label: isPurchaseSection ? 'فاکتورهای خرید' : 'فاکتورهای فروش',
+                count: isPurchaseSection ? purchaseInvoices.length : salesInvoices.length,
+              },
+              {
+                id: 'return' as const,
+                label: isPurchaseSection ? 'مرجوعی خرید' : 'مرجوعی فروش',
+                count: isPurchaseSection ? purchaseReturnInvoices.length : salesReturnInvoices.length,
+              },
+              {
+                id: 'both' as const,
+                label: isPurchaseSection ? 'همه خریدها و مرجوعی' : 'همه فروش‌ها و مرجوعی',
+                count: isPurchaseSection
+                  ? purchaseInvoices.length + purchaseReturnInvoices.length
+                  : salesInvoices.length + salesReturnInvoices.length,
+              },
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTypeTab(tab.id as InvoiceType | 'all')}
+                onClick={() => setSubFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
-                  activeTypeTab === tab.id
+                  subFilter === tab.id
                     ? 'bg-white text-[#171717] shadow-xs'
                     : 'text-[#5C5C57] hover:text-[#171717]'
                 }`}
@@ -183,7 +324,11 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجوی شماره فاکتور یا طرف‌حساب..."
+              placeholder={
+                isPurchaseSection
+                  ? 'جستجوی شماره خرید (مثلاً خ-1) یا تامین‌کننده...'
+                  : 'جستجوی شماره فروش (مثلاً ف-1) یا مشتری...'
+              }
               className="w-full pl-3 pr-9 py-2 text-xs bg-[#F7F7F5] border border-[#E5E5DF] rounded-xl outline-hidden focus:bg-white focus:border-[#0F5C52] transition"
             />
           </div>
@@ -194,9 +339,11 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
           <table className="w-full text-right text-xs">
             <thead className="bg-[#FBFBF9] text-[#5C5C57] font-semibold border-b border-[#EFEFEA]">
               <tr>
-                <th className="py-3 px-4 font-mono">شماره</th>
+                <th className="py-3 px-4 font-mono">
+                  {isPurchaseSection ? 'شماره خرید' : 'شماره فروش'}
+                </th>
                 <th className="py-3 px-4">نوع</th>
-                <th className="py-3 px-4">طرف‌حساب</th>
+                <th className="py-3 px-4">{isPurchaseSection ? 'تامین‌کننده' : 'مشتری'}</th>
                 <th className="py-3 px-4">تاریخ</th>
                 <th className="py-3 px-4 text-left">مبلغ کل ({settings.currency})</th>
                 <th className="py-3 px-4">وضعیت تسویه</th>
@@ -208,7 +355,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
               {filteredInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-[#8A8A82]">
-                    هنوز فاکتوری با این مشخصات ثبت نشده است.
+                    {isPurchaseSection
+                      ? 'هنوز فاکتور خریدی با این مشخصات ثبت نشده است.'
+                      : 'هنوز فاکتور فروشی با این مشخصات ثبت نشده است.'}
                   </td>
                 </tr>
               ) : (
@@ -231,6 +380,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
                       ? 'text-[#B91C1C]'
                       : 'text-[#5C5C57]';
 
+                  const isPurchaseRow = inv.type === 'purchase' || inv.type === 'purchase_return';
+                  const maskAmount = isPurchaseRow && !canViewBuyPrice;
                   const torobPayAmount = Number(inv.settlement.torobPayAmount) || 0;
                   const isFullyPaid = inv.settlement.creditAmount === 0 && torobPayAmount === 0;
                   const purchaseTagQueue: TagPrintQueueItem[] =
@@ -246,7 +397,17 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
                   return (
                     <tr key={inv.id} className="hover:bg-[#FBFBF9] transition">
                       <td className="py-3 px-4 font-mono font-bold text-[#171717] tabular-nums">
-                        <div>{inv.invoiceNumber}</div>
+                        <div className="inline-flex items-center gap-1">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold ${
+                              isPurchaseRow
+                                ? 'bg-amber-50 text-[#B45309] border border-amber-200'
+                                : 'bg-[#ECF5F3] text-[#0F5C52] border border-[#C6E2DC]'
+                            }`}
+                          >
+                            {formatInvoiceSeriesCode(inv.type, inv.invoiceNumber)}
+                          </span>
+                        </div>
                         {inv.cashierName && (
                           <div className="text-[10px] font-sans font-medium text-[#0F5C52] mt-0.5">
                             فروشنده: {inv.cashierName}
@@ -257,10 +418,12 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({ initialFilter = 'all
                       <td className="py-3 px-4 font-medium text-[#171717]">{inv.contactName}</td>
                       <td className="py-3 px-4 font-mono text-[#5C5C57] tabular-nums">{inv.date}</td>
                       <td className="py-3 px-4 font-mono font-bold text-[#171717] text-left tabular-nums">
-                        {formatCurrency(inv.grandTotal, settings.currency)}
+                        {maskAmount ? 'محدود' : formatCurrency(inv.grandTotal, settings.currency)}
                       </td>
                       <td className="py-3 px-4">
-                        {isFullyPaid ? (
+                        {maskAmount ? (
+                          <span className="text-[11px] text-[#8A8A82]">محدود</span>
+                        ) : isFullyPaid ? (
                           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#15803D]">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#15803D]" />
                             تسویه کامل

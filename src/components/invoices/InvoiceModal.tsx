@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DispatchOrder,
   FabricLabel,
@@ -29,7 +30,11 @@ import {
   isYarnProduct,
 } from '../../utils/productUnits';
 import { buildWarehouseTree, flattenWarehouseTree } from '../../utils/warehouseUtils';
-import { getNextInvoiceNumber } from '../../utils/sequenceUtils';
+import {
+  getNextInvoiceNumber,
+  getInvoiceNumberLabel,
+  getInvoiceSeriesPrefix,
+} from '../../utils/sequenceUtils';
 import { ShamsiDateInput } from '../common/ShamsiDateInput';
 import {
   X,
@@ -895,6 +900,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     if (!dsp) return;
     setLinkedDispatch(dsp);
     setInvoiceType('sales');
+    if (!invoiceToEdit) {
+      setInvoiceNumber(computeNextInvoiceNo('sales'));
+    }
     setSelectedContactId(dsp.contactId);
     setNotes((prev) =>
       prev && prev.includes(`#${dsp.dispatchNumber}`)
@@ -980,6 +988,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     if (!rcp) return;
     setLinkedReceipt(rcp);
     setInvoiceType('purchase');
+    if (!invoiceToEdit) {
+      setInvoiceNumber(computeNextInvoiceNo('purchase'));
+    }
     setSelectedWarehouseId(rcp.warehouseId);
     if (rcp.supplierId) setSelectedContactId(rcp.supplierId);
     if (rcp.date) setDate(rcp.date);
@@ -1160,11 +1171,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     saveInvoiceProcess(false);
   };
 
-  return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-3 md:p-4 z-50 overflow-hidden">
-      <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-5xl h-[100dvh] sm:h-auto sm:max-h-[94dvh] flex flex-col border border-slate-200 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
+  const modalContent = (
+    <div
+      dir="rtl"
+      className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-3 md:p-4 z-[100] overflow-hidden"
+    >
+      <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-5xl h-full sm:h-auto sm:max-h-[94dvh] flex flex-col border border-slate-200 overflow-hidden">
         {/* Modal Header */}
-        <div className="px-4 py-3 border-b border-[#EFEFEA] flex items-center justify-between bg-[#FBFBF9] shrink-0">
+        <div className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 sm:py-3 border-b border-[#EFEFEA] flex items-center justify-between bg-[#FBFBF9] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[#0F5C52] text-white flex items-center justify-center">
               <Receipt className="w-4 h-4" />
@@ -1531,17 +1545,30 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
               {/* Invoice Number */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">شماره فاکتور</label>
-                <input
-                  type="number"
-                  id="input-invoice-number"
-                  value={invoiceNumber}
-                  onFocus={handleInputFocus}
-                  onChange={(e) => setInvoiceNumber(parseInt(e.target.value) || 0)}
-                  onKeyDown={(e) => handleKeyDown(e, 'input-invoice-date')}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-indigo-500 outline-hidden text-left"
-                  required
-                />
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {getInvoiceNumberLabel(invoiceType)}
+                </label>
+                <div className="flex items-stretch">
+                  <span
+                    className={`inline-flex items-center px-2 rounded-r-lg border border-l-0 text-xs font-extrabold whitespace-nowrap ${
+                      invoiceType === 'purchase' || invoiceType === 'purchase_return'
+                        ? 'bg-amber-50 text-amber-800 border-amber-300'
+                        : 'bg-[#ECF5F3] text-[#0F5C52] border-[#C6E2DC]'
+                    }`}
+                  >
+                    {getInvoiceSeriesPrefix(invoiceType)}-
+                  </span>
+                  <input
+                    type="number"
+                    id="input-invoice-number"
+                    value={invoiceNumber}
+                    onFocus={handleInputFocus}
+                    onChange={(e) => setInvoiceNumber(parseInt(e.target.value) || 0)}
+                    onKeyDown={(e) => handleKeyDown(e, 'input-invoice-date')}
+                    className="w-full bg-white border border-slate-300 rounded-l-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-indigo-500 outline-hidden text-left"
+                    required
+                  />
+                </div>
               </div>
 
               {/* Date */}
@@ -2728,4 +2755,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

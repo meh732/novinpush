@@ -25,6 +25,7 @@ export interface ExactTagPdfOptions {
   showTitle?: boolean;
   showPrice: boolean;
   showCode: boolean;
+  showProductCode?: boolean;
   storeFontPt?: number;
   titleFontPt?: number;
   codeFontPt?: number;
@@ -180,6 +181,7 @@ export async function exportGarmentTagsExactPdf(
     showTitle = true,
     showPrice,
     showCode,
+    showProductCode = false,
     storeFontPt,
     titleFontPt,
     codeFontPt,
@@ -244,7 +246,7 @@ export async function exportGarmentTagsExactPdf(
       pdf.setLineDashPattern([], 0);
     }
 
-    const showSecondary = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+    const showSecondary = Boolean(showProductCode) && hasDistinctSecondaryCode(tag.code, tag.barcode);
     const storeFontMm = (storeFontPt ?? (isCompact ? 5.0 : 6.2)) * ptToMm;
     const titleFontMm = (titleFontPt ?? (isCompact ? 5.5 : 6.8)) * ptToMm;
     const codeFontMm = (codeFontPt ?? (isCompact ? 5.0 : 5.8)) * ptToMm;
@@ -518,6 +520,7 @@ export async function renderGarmentTagRowsPngDataUrls(
     showTitle = true,
     showPrice,
     showCode,
+    showProductCode = false,
     storeFontPt,
     titleFontPt,
     codeFontPt,
@@ -579,7 +582,7 @@ export async function renderGarmentTagRowsPngDataUrls(
       const innerW = Math.max(12 * pxPerMm, labelWidthMm * pxPerMm - padX * 2);
       const innerH = Math.max(10 * pxPerMm, labelHeightMm * pxPerMm - padY * 2);
 
-      const showSecondary = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+      const showSecondary = Boolean(showProductCode) && hasDistinctSecondaryCode(tag.code, tag.barcode);
       const storeFontMm = (storeFontPt ?? (isCompact ? 5.0 : 6.2)) * ptToMm;
       const titleFontMm = (titleFontPt ?? (isCompact ? 5.5 : 6.8)) * ptToMm;
       const codeFontMm = (codeFontPt ?? (isCompact ? 5.0 : 5.8)) * ptToMm;

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useAccounting } from '../../context/AccountingContext';
 import { useAuth } from '../../context/AuthContext';
 import { Invoice, InvoiceItem, MultiSettlement, Product } from '../../types/accounting';
@@ -457,9 +458,12 @@ export const PosReturnExchangeModal: React.FC<PosReturnExchangeModalProps> = ({
     onCompleted(createdReplacementSale);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-neutral-950/50 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
+  const modalContent = (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[100] bg-neutral-950/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center pt-[max(0.75rem,env(safe-area-inset-top))] px-0 pb-0 sm:p-4 overflow-hidden"
+    >
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E5DF] shadow-2xl w-full max-w-4xl max-h-full sm:max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 py-3 border-b border-[#E5E5DF] flex items-center justify-between gap-3 bg-[#FBFBF9]">
           <div className="flex items-center gap-2.5">
@@ -869,4 +873,9 @@ export const PosReturnExchangeModal: React.FC<PosReturnExchangeModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

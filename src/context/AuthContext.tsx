@@ -27,7 +27,8 @@ export type PermissionActionKey =
   | 'canManageWarehouses'
   | 'canExportReports'
   | 'canManageUsers'
-  | 'canManageBackupAndYearEnd';
+  | 'canManageBackupAndYearEnd'
+  | 'canViewBuyPrice';
 
 interface AuthContextValue {
   isLoading: boolean;

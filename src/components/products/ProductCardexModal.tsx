@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Product } from '../../types/accounting';
 import { useAccounting } from '../../context/AccountingContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   calculateProductCardex,
   calculateWarehouseItemCardex,
@@ -26,6 +28,7 @@ import {
   ReceiptText,
   Info,
   Search,
+  Lock,
 } from 'lucide-react';
 
 interface ProductCardexModalProps {
@@ -76,11 +79,20 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
     settings,
   } = useAccounting();
 
-  const [tab, setTab] = useState<'warehouse' | 'financial'>('financial');
+  const { currentUser, hasUsers, hasPermission } = useAuth();
+  const canViewBuyPrice = !hasUsers || currentUser?.role === 'admin' || hasPermission('canViewBuyPrice');
+
+  const [tab, setTab] = useState<'warehouse' | 'financial'>(canViewBuyPrice ? 'financial' : 'warehouse');
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const product = products.find((p) => p.id === propProduct.id) || propProduct;
+
+  const isPurchaseOrCostRow = (rowId: string) =>
+    rowId === 'init-stock' ||
+    rowId.startsWith('inv-pur-') ||
+    rowId.startsWith('inv-ret-pur-') ||
+    rowId.startsWith('adj-');
 
   const whCardex = useMemo(
     () =>
@@ -165,11 +177,15 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
       { header: 'شرح رویداد', key: 'documentType', align: 'right', width: 22 },
       { header: 'طرف‌حساب / جزئیات', key: 'contactAndNotes', align: 'right', width: 24 },
       { header: `وارده (${product.unit})`, key: 'inQuantity', align: 'left', format: 'decimal', width: 13 },
-      { header: `فی وارده (${settings.currency})`, key: 'inUnitPrice', align: 'left', format: 'number', width: 15 },
+      ...(canViewBuyPrice
+        ? ([{ header: `فی وارده (${settings.currency})`, key: 'inUnitPrice', align: 'left', format: 'number', width: 15 }] as ExportColumn[])
+        : []),
       { header: `صادره (${product.unit})`, key: 'outQuantity', align: 'left', format: 'decimal', width: 13 },
-      { header: `فی صادره (${settings.currency})`, key: 'outUnitPrice', align: 'left', format: 'number', width: 15 },
+      { header: `فی فروش (${settings.currency})`, key: 'outUnitPrice', align: 'left', format: 'number', width: 15 },
       { header: `مانده (${product.unit})`, key: 'remainingQuantity', align: 'left', format: 'decimal', width: 14 },
-      { header: `ارزش مانده (${settings.currency})`, key: 'remainingValue', align: 'left', format: 'number', width: 18 },
+      ...(canViewBuyPrice
+        ? ([{ header: `ارزش مانده (${settings.currency})`, key: 'remainingValue', align: 'left', format: 'number', width: 18 }] as ExportColumn[])
+        : []),
     ];
     const rows = finCardex.rows.map((r, i) => ({
       idx: i + 1,
@@ -178,11 +194,11 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
       documentType: r.documentType,
       contactAndNotes: [r.contactName, r.notes].filter(Boolean).join(' — '),
       inQuantity: r.inQuantity,
-      inUnitPrice: r.inUnitPrice,
+      ...(canViewBuyPrice ? { inUnitPrice: r.inUnitPrice } : {}),
       outQuantity: r.outQuantity,
-      outUnitPrice: r.outUnitPrice,
+      outUnitPrice: !canViewBuyPrice && isPurchaseOrCostRow(r.id) ? 0 : r.outUnitPrice,
       remainingQuantity: r.remainingQuantity,
-      remainingValue: r.remainingValue,
+      ...(canViewBuyPrice ? { remainingValue: r.remainingValue } : {}),
     }));
     const totalsRow = {
       idx: '',
@@ -191,11 +207,11 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
       documentType: 'جمع کل کاردکس',
       contactAndNotes: '',
       inQuantity: finCardex.totalInQty,
-      inUnitPrice: '',
+      ...(canViewBuyPrice ? { inUnitPrice: '' } : {}),
       outQuantity: finCardex.totalOutQty,
       outUnitPrice: '',
       remainingQuantity: finCardex.currentStock,
-      remainingValue: finCardex.currentStockValue,
+      ...(canViewBuyPrice ? { remainingValue: finCardex.currentStockValue } : {}),
     };
     return { columns, rows, totalsRow };
   };
@@ -239,7 +255,9 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
       metaPairs: [
         { label: 'نام کالا', value: product.title },
         { label: 'گروه کالا', value: product.categoryTitle || 'عمومی' },
-        { label: 'آخرین بهای خرید', value: formatCurrency(effectiveBuyPrice, settings.currency) },
+        ...(canViewBuyPrice
+          ? [{ label: 'آخرین بهای خرید', value: formatCurrency(effectiveBuyPrice, settings.currency) }]
+          : []),
         { label: 'قیمت فروش', value: formatCurrency(product.salePrice, settings.currency) },
       ],
       summaryCards: [
@@ -251,7 +269,9 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
       columns,
       rows,
       totalsRow,
-      footerNote: `ارزش کل موجودی انبار: ${formatCurrency(finCardex.currentStockValue, settings.currency)}`,
+      footerNote: canViewBuyPrice
+        ? `ارزش کل موجودی انبار: ${formatCurrency(finCardex.currentStockValue, settings.currency)}`
+        : 'نمایش فی خرید و ارزش موجودی انبار برای این کاربر محدود شده است.',
       signatures: ['انباردار مسئول (امضا و تاریخ)', 'امور مالی و حسابداری (مهر و امضا)'],
     };
   };
@@ -294,7 +314,9 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
           columns,
           rows,
           totalsRow,
-          footerNote: `ارزش کل موجودی پایان دوره: ${formatCurrency(finCardex.currentStockValue, settings.currency)}`,
+          footerNote: canViewBuyPrice
+            ? `ارزش کل موجودی پایان دوره: ${formatCurrency(finCardex.currentStockValue, settings.currency)}`
+            : 'نمایش فی خرید و ارزش موجودی برای این سطح دسترسی محدود شده است.',
         },
       ]);
     }
@@ -313,9 +335,9 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
     printStructuredReport(buildPdfDef());
   };
 
-  return (
-    <div className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-3 z-50 overflow-hidden">
-      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-6xl max-h-[100dvh] sm:max-h-[94dvh] flex flex-col border border-[#E5E5DF] overflow-hidden">
+  const modalContent = (
+    <div dir="rtl" className="fixed inset-0 bg-[#171717]/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-3 z-[100] overflow-hidden">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-6xl max-h-full sm:max-h-[94dvh] flex flex-col border border-[#E5E5DF] overflow-hidden">
         {/* Top Controls */}
         <div className="no-print px-3 py-2.5 sm:px-4 sm:py-3 border-b border-[#E5E5DF] flex flex-wrap items-center justify-between gap-2 bg-[#FBFBF9] rounded-t-2xl shrink-0">
           <div className="flex items-center gap-2.5">
@@ -435,6 +457,15 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
             </div>
           )}
 
+          {tab === 'financial' && !canViewBuyPrice && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+              <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+              <span>
+                نمایش <strong>فی خرید، بهای تمام‌شده و ارزش ریالی موجودی</strong> برای سطح دسترسی شما محدود شده است (تنها با مجوز مدیر قابل مشاهده است).
+              </span>
+            </div>
+          )}
+
           <PinchZoomReportWrapper contentMinWidth={940} className="rounded-xl border border-[#E5E5DF] bg-white">
             <div className="border-2 border-[#0F5C52] rounded-xl overflow-hidden bg-white">
               {/* Branded Banner Header */}
@@ -454,7 +485,11 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
                     {tab === 'warehouse' ? 'کاردکس فیزیکی انبار (ورود و خروج)' : 'کاردکس مقداری و ریالی کالا'}
                   </h1>
                   <span className="text-[10px] text-white/85">
-                    {tab === 'warehouse' ? 'تاریخچه واقعی رسید، انتقال، خروج و کد ارجاع' : 'گردش ریالی و بهای تمام‌شده میانگین'}
+                    {tab === 'warehouse'
+                      ? 'تاریخچه واقعی رسید، انتقال، خروج و کد ارجاع'
+                      : canViewBuyPrice
+                      ? 'گردش ریالی و بهای تمام‌شده میانگین'
+                      : 'گردش مقداری و فروش (فی خرید محدود شده)'}
                   </span>
                 </div>
 
@@ -487,10 +522,14 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
                   )}
                   {tab === 'financial' && (
                     <>
-                      <div>آخرین قیمت خرید: <span className="font-mono font-bold">{formatCurrency(effectiveBuyPrice, settings.currency)}</span></div>
+                      {canViewBuyPrice && (
+                        <div>آخرین قیمت خرید: <span className="font-mono font-bold">{formatCurrency(effectiveBuyPrice, settings.currency)}</span></div>
+                      )}
                       <div>قیمت مصوب فروش: <span className="font-mono">{formatCurrency(product.salePrice, settings.currency)}</span></div>
                       <div>نقطه سفارش بحرانی: <span className="font-mono">{product.reorderPoint || 0} {product.unit}</span></div>
-                      <div>ارزش فعلی انبار: <span className="font-mono font-bold text-[#0F5C52]">{formatCurrency(finCardex.currentStockValue, settings.currency)}</span></div>
+                      {canViewBuyPrice && (
+                        <div>ارزش فعلی انبار: <span className="font-mono font-bold text-[#0F5C52]">{formatCurrency(finCardex.currentStockValue, settings.currency)}</span></div>
+                      )}
                     </>
                   )}
                 </div>
@@ -637,70 +676,83 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
                         <th className="py-2 px-2.5 w-24 border-l border-[#1E6E63]" rowSpan={2}>تاریخ</th>
                         <th className="py-2 px-2.5 w-20 border-l border-[#1E6E63]" rowSpan={2}>شماره مدرک</th>
                         <th className="py-2 px-3 border-l border-[#1E6E63]" rowSpan={2}>شرح رویداد و طرف‌حساب</th>
-                        <th className="py-1 px-3 text-center border-l border-[#1E6E63] bg-[#0F5C52]" colSpan={2}>
+                        <th className="py-1 px-3 text-center border-l border-[#1E6E63] bg-[#0F5C52]" colSpan={canViewBuyPrice ? 2 : 1}>
                           وارده به انبار
                         </th>
                         <th className="py-1 px-3 text-center border-l border-[#1E6E63] bg-[#7F1D1D]" colSpan={2}>
                           صادره از انبار
                         </th>
-                        <th className="py-1 px-3 text-center bg-[#0B463E]" colSpan={2}>
+                        <th className="py-1 px-3 text-center bg-[#0B463E]" colSpan={canViewBuyPrice ? 2 : 1}>
                           موجودی در انبار
                         </th>
                       </tr>
                       <tr>
                         <th className="py-1 px-2 text-center border-l border-[#1E6E63] w-16 bg-[#0F5C52]">تعداد</th>
-                        <th className="py-1 px-2 text-left border-l border-[#1E6E63] w-24 bg-[#0F5C52]">مبلغ واحد</th>
+                        {canViewBuyPrice && (
+                          <th className="py-1 px-2 text-left border-l border-[#1E6E63] w-24 bg-[#0F5C52]">مبلغ واحد</th>
+                        )}
                         <th className="py-1 px-2 text-center border-l border-[#1E6E63] w-16 bg-[#7F1D1D]">تعداد</th>
-                        <th className="py-1 px-2 text-left border-l border-[#1E6E63] w-24 bg-[#7F1D1D]">مبلغ واحد</th>
-                        <th className="py-1 px-2 text-center border-l border-[#1E6E63] w-16">تعداد</th>
-                        <th className="py-1 px-2 text-left w-28">ارزش کل ({settings.currency})</th>
+                        <th className="py-1 px-2 text-left border-l border-[#1E6E63] w-24 bg-[#7F1D1D]">
+                          {canViewBuyPrice ? 'مبلغ واحد' : 'فی فروش'}
+                        </th>
+                        <th className={`py-1 px-2 text-center ${canViewBuyPrice ? 'border-l border-[#1E6E63]' : ''} w-16`}>تعداد</th>
+                        {canViewBuyPrice && (
+                          <th className="py-1 px-2 text-left w-28">ارزش کل ({settings.currency})</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E5E5DF]">
                       {finCardex.rows.length === 0 ? (
                         <tr>
-                          <td colSpan={10} className="py-8 text-center text-[#8A8A82]">
+                          <td colSpan={canViewBuyPrice ? 10 : 8} className="py-8 text-center text-[#8A8A82]">
                             گردش مالی یا فاکتوری برای این کالا ثبت نشده است.
                           </td>
                         </tr>
                       ) : (
-                        finCardex.rows.map((row, idx) => (
-                          <tr key={row.id} className={row.id === 'init-stock' ? 'bg-slate-50 font-semibold' : idx % 2 === 1 ? 'bg-[#F7F8F7]' : 'bg-white'}>
-                            <td className="py-2 px-2 text-center border-l border-[#E5E5DF] font-mono text-[#8A8A82]">
-                              {idx + 1}
-                            </td>
-                            <td className="py-2 px-2.5 border-l border-[#E5E5DF] font-mono text-[#5C5C57]">{row.date}</td>
-                            <td className="py-2 px-2.5 border-l border-[#E5E5DF] font-mono font-semibold text-[#171717]">
-                              {row.documentNumber}
-                            </td>
-                            <td className="py-2 px-3 border-l border-[#E5E5DF] font-medium text-[#171717]">
-                              <div>
-                                {row.documentType} {row.contactName ? `(${row.contactName})` : ''}
-                              </div>
-                              {row.notes && (
-                                <div className="text-[10px] text-[#8A8A82] mt-0.5">{row.notes}</div>
+                        finCardex.rows.map((row, idx) => {
+                          const hideOutPrice = !canViewBuyPrice && isPurchaseOrCostRow(row.id);
+                          return (
+                            <tr key={row.id} className={row.id === 'init-stock' ? 'bg-slate-50 font-semibold' : idx % 2 === 1 ? 'bg-[#F7F8F7]' : 'bg-white'}>
+                              <td className="py-2 px-2 text-center border-l border-[#E5E5DF] font-mono text-[#8A8A82]">
+                                {idx + 1}
+                              </td>
+                              <td className="py-2 px-2.5 border-l border-[#E5E5DF] font-mono text-[#5C5C57]">{row.date}</td>
+                              <td className="py-2 px-2.5 border-l border-[#E5E5DF] font-mono font-semibold text-[#171717]">
+                                {row.documentNumber}
+                              </td>
+                              <td className="py-2 px-3 border-l border-[#E5E5DF] font-medium text-[#171717]">
+                                <div>
+                                  {row.documentType} {row.contactName ? `(${row.contactName})` : ''}
+                                </div>
+                                {row.notes && (
+                                  <div className="text-[10px] text-[#8A8A82] mt-0.5">{row.notes}</div>
+                                )}
+                              </td>
+                              <td className="py-2 px-2 text-center border-l border-[#E5E5DF] font-mono font-bold text-[#0F5C52] bg-[#ECF5F3]/50">
+                                {row.inQuantity > 0 ? fmtQty(row.inQuantity) : '-'}
+                              </td>
+                              {canViewBuyPrice && (
+                                <td className="py-2 px-2 text-left border-l border-[#E5E5DF] font-mono text-[#5C5C57]">
+                                  {row.inUnitPrice > 0 ? row.inUnitPrice.toLocaleString() : '-'}
+                                </td>
                               )}
-                            </td>
-                            <td className="py-2 px-2 text-center border-l border-[#E5E5DF] font-mono font-bold text-[#0F5C52] bg-[#ECF5F3]/50">
-                              {row.inQuantity > 0 ? fmtQty(row.inQuantity) : '-'}
-                            </td>
-                            <td className="py-2 px-2 text-left border-l border-[#E5E5DF] font-mono text-[#5C5C57]">
-                              {row.inUnitPrice > 0 ? row.inUnitPrice.toLocaleString() : '-'}
-                            </td>
-                            <td className="py-2 px-2 text-center border-l border-[#E5E5DF] font-mono font-bold text-[#B91C1C] bg-[#FEF2F2]/50">
-                              {row.outQuantity > 0 ? fmtQty(row.outQuantity) : '-'}
-                            </td>
-                            <td className="py-2 px-2 text-left border-l border-[#E5E5DF] font-mono text-[#5C5C57]">
-                              {row.outUnitPrice > 0 ? row.outUnitPrice.toLocaleString() : '-'}
-                            </td>
-                            <td className={`py-2 px-2 text-center border-l border-[#E5E5DF] font-mono font-black ${row.remainingQuantity < 0 ? 'text-[#B91C1C] bg-[#FEF2F2]' : 'text-[#171717] bg-[#FBFBF9]'}`}>
-                              {fmtQty(row.remainingQuantity)}
-                            </td>
-                            <td className="py-2 px-2 text-left font-mono font-bold text-[#171717] bg-[#FBFBF9]">
-                              {row.remainingValue.toLocaleString()}
-                            </td>
-                          </tr>
-                        ))
+                              <td className="py-2 px-2 text-center border-l border-[#E5E5DF] font-mono font-bold text-[#B91C1C] bg-[#FEF2F2]/50">
+                                {row.outQuantity > 0 ? fmtQty(row.outQuantity) : '-'}
+                              </td>
+                              <td className="py-2 px-2 text-left border-l border-[#E5E5DF] font-mono text-[#5C5C57]">
+                                {!hideOutPrice && row.outUnitPrice > 0 ? row.outUnitPrice.toLocaleString() : '-'}
+                              </td>
+                              <td className={`py-2 px-2 text-center ${canViewBuyPrice ? 'border-l border-[#E5E5DF]' : ''} font-mono font-black ${row.remainingQuantity < 0 ? 'text-[#B91C1C] bg-[#FEF2F2]' : 'text-[#171717] bg-[#FBFBF9]'}`}>
+                                {fmtQty(row.remainingQuantity)}
+                              </td>
+                              {canViewBuyPrice && (
+                                <td className="py-2 px-2 text-left font-mono font-bold text-[#171717] bg-[#FBFBF9]">
+                                  {row.remainingValue.toLocaleString()}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                     <tfoot className="bg-[#ECF5F3] text-[#0B463E] font-bold border-t-2 border-[#0F5C52]">
@@ -711,17 +763,19 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
                         <td className="py-2 px-2 text-center border-l border-[#C6E2DC] font-mono">
                           {fmtQty(finCardex.totalInQty)}
                         </td>
-                        <td className="py-2 px-2 border-l border-[#C6E2DC]"></td>
+                        {canViewBuyPrice && <td className="py-2 px-2 border-l border-[#C6E2DC]"></td>}
                         <td className="py-2 px-2 text-center border-l border-[#C6E2DC] font-mono text-[#B91C1C]">
                           {fmtQty(finCardex.totalOutQty)}
                         </td>
                         <td className="py-2 px-2 border-l border-[#C6E2DC]"></td>
-                        <td className="py-2 px-2 text-center border-l border-[#C6E2DC] font-mono font-black">
+                        <td className={`py-2 px-2 text-center ${canViewBuyPrice ? 'border-l border-[#C6E2DC]' : ''} font-mono font-black`}>
                           {fmtQty(finCardex.currentStock)}
                         </td>
-                        <td className="py-2 px-2 text-left font-mono font-black">
-                          {finCardex.currentStockValue.toLocaleString()}
-                        </td>
+                        {canViewBuyPrice && (
+                          <td className="py-2 px-2 text-left font-mono font-black">
+                            {finCardex.currentStockValue.toLocaleString()}
+                          </td>
+                        )}
                       </tr>
                     </tfoot>
                   </table>
@@ -739,4 +793,6 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
