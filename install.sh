@@ -6,7 +6,7 @@
 #   - Mandatory Pre-Update & Pre-Uninstall Backups (PostgreSQL .sql + .tar.gz)
 #   - Complete System Uninstall (systemd, Nginx, cron, SSL, firewall, app files)
 #   - Iran National-Intranet Resilient SSL (Hybrid Let's Encrypt + 10-Year Offline CA)
-# Repository: https://github.com/meh732/Novinplusee.git
+# Repository: https://github.com/meh732/novinpush.git
 # ==============================================================================
 
 set -u
@@ -35,7 +35,7 @@ SSL_WATCHDOG_CRON="/etc/cron.d/accounting-ssl-watchdog"
 
 SERVICE_NAME="accounting"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-GIT_REPO="https://github.com/meh732/Novinplusee.git"
+GIT_REPO="https://github.com/meh732/novinpush.git"
 DEFAULT_PORT=3000
 BIN_PATH="/usr/local/bin/accounting"
 
