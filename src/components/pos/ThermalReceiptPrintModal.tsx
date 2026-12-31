@@ -26,8 +26,8 @@ import {
   resolveReceiptLayoutSettings,
 } from '../../utils/receiptPrintDefaults';
 import {
-  GOOGLE_PERSIAN_FONTS_HREF,
   getActiveAppFontStack,
+  getActiveAppFontStylesheetLinksHtml,
   waitForActiveAppFont,
 } from '../../utils/appFonts';
 
@@ -241,7 +241,7 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
             <thead>
               <tr className="border-b border-black text-[9px]">
                 <th className="text-right py-0.5 font-extrabold">کالا</th>
-                <th className="text-center py-0.5 font-extrabold w-6">تعد</th>
+                <th className="text-center py-0.5 font-extrabold w-10 whitespace-nowrap">تعداد</th>
                 <th className="text-left py-0.5 font-extrabold">مبلغ ({settings.currency})</th>
               </tr>
             </thead>
@@ -766,7 +766,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
 
       // Items table (fixed layout prevents long numbers/text from overflowing left edge)
       body += `<table class="rc-items"><thead><tr>`;
-      body += `<th class="col-name">کالا</th><th class="col-qty">تعد</th><th class="col-amt">مبلغ</th>`;
+      body += `<th class="col-name">کالا</th><th class="col-qty">تعداد</th><th class="col-amt">مبلغ</th>`;
       body += `</tr></thead><tbody>`;
       for (const item of invoice.items) {
         const subParts: string[] = [];
@@ -983,7 +983,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   <title></title>
   <base href="${esc(origin)}/" />
   <link rel="stylesheet" href="${esc(origin)}/fonts/vazirmatn.css" />
-  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+  ${getActiveAppFontStylesheetLinksHtml()}
   <style>
     @page {
       size: portrait;
@@ -1089,8 +1089,8 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       border-bottom: 1px dotted #000;
     }
     .rc-items tr:last-child td { border-bottom: none; }
-    .col-name { width: 56%; text-align: right; padding-left: 1mm !important; word-break: break-word; }
-    .col-qty { width: 12%; text-align: center; font-weight: 900; }
+    .col-name { width: 52%; text-align: right; padding-left: 1mm !important; word-break: break-word; }
+    .col-qty { width: 16%; text-align: center; font-weight: 900; white-space: nowrap; }
     .col-amt { width: 32%; text-align: left; font-weight: 900; word-break: break-word; }
     .it-name { font-weight: 900; line-height: 1.2; }
     .it-sub { font-size: 0.8em; font-weight: 700; margin-top: 0.25mm; }

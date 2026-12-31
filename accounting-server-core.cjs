@@ -1701,6 +1701,70 @@ $pd.Print()
     }
   });
 
+  app.post('/api/backup/dispatch-bots', async (req, res) => {
+    try {
+      const remoteAddr = String(req.socket?.remoteAddress || req.ip || '');
+      const isLoopback =
+        remoteAddr === '127.0.0.1' ||
+        remoteAddr === '::1' ||
+        remoteAddr === '::ffff:127.0.0.1';
+
+      let actingUser = null;
+      if (!isLoopback) {
+        const status = await pgEngine.getAuthStatus();
+        if (status.hasUsers) {
+          actingUser = await resolveRequestUser(req);
+          if (!actingUser) {
+            res.status(401).json({ ok: false, error: 'لطفاً ابتدا وارد حساب کاربری خود شوید.' });
+            return;
+          }
+          if (actingUser.role !== 'admin' && !actingUser.permissions?.canManageBackupAndYearEnd) {
+            res.status(403).json({ ok: false, error: 'شما مجوز ارسال بکاپ به ربات‌ها را ندارید.' });
+            return;
+          }
+        }
+      }
+
+      const reason = String(req.body?.reason || 'pre_update').trim() || 'pre_update';
+      const sqlDump = await pgEngine.generateSqlBackup();
+      const whOps = readWarehouseOpsStore();
+      const closings = readCashClosingsStore();
+      const extraMetaJson = JSON.stringify({
+        __cashClosings: Array.isArray(closings) ? closings : [],
+        __warehouseReceipts: Array.isArray(whOps?.receipts) ? whOps.receipts : [],
+        __warehouseTransfers: Array.isArray(whOps?.transfers) ? whOps.transfers : [],
+        __consumedBarcodes: Array.isArray(whOps?.consumedBarcodes) ? whOps.consumedBarcodes : [],
+      }).replace(/'/g, "''");
+      const enrichedDump = sqlDump.replace(
+        /COMMIT;\s*$/i,
+        `UPDATE company_state SET settings = settings || '${extraMetaJson}'::jsonb WHERE id = 1;\nCOMMIT;\n`
+      );
+
+      const summary = await pgEngine.dispatchPreUpdateBotBackup({
+        triggerSource: reason,
+        customSqlPayload: enrichedDump,
+      });
+
+      await pgEngine.appendAuditLog({
+        userId: actingUser?.id || 'system',
+        username: actingUser?.username || 'system',
+        fullName: actingUser?.fullName || 'اسکریپت آپدیت سرور',
+        role: actingUser?.role || 'admin',
+        actionType: 'backup',
+        module: 'settings',
+        entityLabel: `ارسال خودکار بکاپ به ربات‌ها (${reason})`,
+        details: summary.configured
+          ? `ارسال موفق به ${summary.succeeded} از ${summary.attempted} مدیر ربات تلگرام/بله`
+          : 'هیچ ربات تلگرام یا بله برای ارسال بکاپ پیکربندی نشده بود.',
+      });
+
+      res.json(summary);
+    } catch (err) {
+      console.error('[Pre-Update Bot Backup] Error:', err);
+      res.status(500).json({ ok: false, error: 'خطا در ارسال خودکار بکاپ به ربات‌ها.' });
+    }
+  });
+
   app.post('/api/backup/sql-restore', async (req, res) => {
     try {
       const status = await pgEngine.getAuthStatus();

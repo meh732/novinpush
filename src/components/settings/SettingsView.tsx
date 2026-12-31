@@ -50,6 +50,7 @@ import { useAuth } from '../../context/AuthContext';
 import type { ElectronServerStatus } from '../../vite-env';
 import type { AppFontKey, BotGroupChannel } from '../../types/accounting';
 import { APP_FONT_OPTIONS, applyAppFont, getAppFontOption } from '../../utils/appFonts';
+import { getNumeralDisplayMode, setNumeralDisplayMode, type NumeralDisplayMode } from '../../utils/dateUtils';
 import { joinAdminSlots, splitAdminSlots } from '../../utils/botBackupService';
 import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
 import { downloadWindowsXp80AutoSetupBat } from '../../utils/xp80AutoSetup';
@@ -161,6 +162,9 @@ export const SettingsView: React.FC = () => {
   );
   const [appFontFamily, setAppFontFamily] = useState<AppFontKey>(
     getAppFontOption(settings.appFontFamily).key
+  );
+  const [numeralDisplayMode, setNumeralDisplayModeState] = useState<NumeralDisplayMode>(
+    settings.numeralDisplayMode || getNumeralDisplayMode()
   );
 
   // Dedicated XP-80 Thermal Receipt Printer Settings (completely separate from POSTEK label settings)
@@ -426,6 +430,7 @@ export const SettingsView: React.FC = () => {
       settings.numbering?.continueChequeBackNumberAcrossYears ?? false
     );
     setAppFontFamily(getAppFontOption(settings.appFontFamily).key);
+    setNumeralDisplayModeState(settings.numeralDisplayMode || getNumeralDisplayMode());
   }, [settings]);
 
   const buildBotBackupPayload = () => ({
@@ -501,6 +506,7 @@ export const SettingsView: React.FC = () => {
       address,
       invoiceFooterNote,
       appFontFamily,
+      numeralDisplayMode,
       warehouseWorkflow: {
         requireReceiptBeforePurchase: false,
         exemptYarnFromReceipt: true,
@@ -869,7 +875,7 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="ledger-label">واحد پول کل نرم‌افزار</label>
               <div className="grid grid-cols-2 gap-1 bg-[#EFEFEA] p-1 rounded-xl">
@@ -891,6 +897,40 @@ export const SettingsView: React.FC = () => {
                   </button>
                 ))}
               </div>
+              <p className="text-[10px] text-[#5C5C57] mt-1">
+                تبدیل خودکار کل اسناد، فاکتورها و فی کالاها (ریال ← تومان: حذف یک صفر / تومان ← ریال: افزودن یک صفر)
+              </p>
+            </div>
+            <div>
+              <label className="ledger-label">نمایش اعداد (تایپ هر دو آزاد)</label>
+              <div className="grid grid-cols-2 gap-1 bg-[#EFEFEA] p-1 rounded-xl">
+                {(
+                  [
+                    { id: 'persian', label: 'فارسی (۱۲۳)' },
+                    { id: 'english', label: 'انگلیسی (123)' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setNumeralDisplayModeState(opt.id);
+                      setNumeralDisplayMode(opt.id);
+                      updateSettings({ numeralDisplayMode: opt.id });
+                    }}
+                    className={`py-1.5 rounded-lg font-semibold text-xs transition ${
+                      numeralDisplayMode === opt.id
+                        ? 'bg-white text-[#171717] shadow-2xs'
+                        : 'text-[#5C5C57] hover:text-[#171717]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-[#5C5C57] mt-1">
+                در تمام فیلدها می‌توانید عدد را انگلیسی یا فارسی تایپ کنید؛ این گزینه نحوه نمایش و چاپ را تعیین می‌کند.
+              </p>
             </div>
             <div>
               <label className="ledger-label">شناسه ملی / کد ملی</label>
@@ -998,7 +1038,12 @@ export const SettingsView: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-xs font-bold text-[#171717]">{fontOpt.label}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-[#171717]">{fontOpt.label}</span>
+                          <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[#F2F2EE] text-[#5C5C57]">
+                            {fontOpt.badge}
+                          </span>
+                        </div>
                         <div className="text-[10.5px] text-[#5C5C57] mt-0.5">{fontOpt.subtitle}</div>
                       </div>
                       {isSelected && (

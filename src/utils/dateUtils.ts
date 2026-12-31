@@ -1,6 +1,79 @@
 /**
- * Jalali (Solar Hijri) Date Converter and Helper Functions
+ * Jalali (Solar Hijri) Date Converter, Numeral Mode & Number Formatting Helpers
  */
+
+export type NumeralDisplayMode = 'persian' | 'english';
+
+const NUMERAL_MODE_STORAGE_KEY = 'meh_numeral_display_mode_v1';
+const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+let activeNumeralMode: NumeralDisplayMode = (() => {
+  if (typeof window === 'undefined') return 'persian';
+  try {
+    const saved = window.localStorage.getItem(NUMERAL_MODE_STORAGE_KEY);
+    if (saved === 'english' || saved === 'persian') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'persian';
+})();
+
+export function getNumeralDisplayMode(): NumeralDisplayMode {
+  return activeNumeralMode;
+}
+
+export function setNumeralDisplayMode(mode?: NumeralDisplayMode | null): NumeralDisplayMode {
+  if (mode === 'english' || mode === 'persian') {
+    activeNumeralMode = mode;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(NUMERAL_MODE_STORAGE_KEY, mode);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-numeral-mode', mode);
+    }
+    return activeNumeralMode;
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(NUMERAL_MODE_STORAGE_KEY);
+      if (saved === 'english' || saved === 'persian') {
+        activeNumeralMode = saved;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-numeral-mode', activeNumeralMode);
+  }
+  return activeNumeralMode;
+}
+
+export function toEnglishDigits(val: number | string | undefined | null): string {
+  if (val === undefined || val === null) return '';
+  return String(val)
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632));
+}
+
+export function toPersianDigitsRaw(val: number | string | undefined | null): string {
+  if (val === undefined || val === null) return '';
+  return toEnglishDigits(val).replace(/\d/g, (x) => PERSIAN_DIGITS[parseInt(x, 10)]);
+}
+
+export function formatDisplayDigits(
+  val: number | string | undefined | null,
+  forceMode?: NumeralDisplayMode
+): string {
+  if (val === undefined || val === null) return '';
+  const mode = forceMode || activeNumeralMode;
+  return mode === 'english' ? toEnglishDigits(val) : toPersianDigitsRaw(val);
+}
 
 export function gregorianToJalali(gy: number, gm: number, gd: number): [number, number, number] {
   const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
@@ -46,43 +119,41 @@ export function formatShamsiDate(dateString?: string): string {
 
 export function toPersianDigits(num: number | string | undefined | null): string {
   if (num === undefined || num === null) return '';
-  const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-  return num.toString().replace(/\d/g, (x) => persianDigits[parseInt(x, 10)]);
+  return formatDisplayDigits(num);
 }
 
-export function formatCurrency(amount: number | undefined | null, currency: string = 'تومان', usePersianDigits: boolean = false): string {
+export function formatCurrency(
+  amount: number | undefined | null,
+  currency: string = 'تومان',
+  usePersianDigits?: boolean
+): string {
+  const preferPersian =
+    usePersianDigits !== undefined ? usePersianDigits : activeNumeralMode === 'persian';
+  const suffix = currency ? ` ${currency}` : '';
   if (amount === undefined || amount === null || isNaN(amount)) {
-    return usePersianDigits ? '۰ ' + currency : '0 ' + currency;
+    return `${preferPersian ? '۰' : '0'}${suffix}`;
   }
   const formatted = Math.round(amount).toLocaleString('en-US');
-  if (usePersianDigits) {
-    return `${toPersianDigits(formatted)} ${currency}`;
-  }
-  return `${formatted} ${currency}`;
+  const display = preferPersian ? toPersianDigitsRaw(formatted) : formatted;
+  return `${display}${suffix}`;
 }
 
 export function formatNumberWithCommas(val: number | string | undefined | null, emptyOnZero: boolean = false): string {
   if (val === '' || val === null || val === undefined) return '';
   const num = typeof val === 'number' ? val : parseNumberFromInput(val);
   if (isNaN(num)) return '';
-  if (num === 0) return emptyOnZero ? '' : '0';
-  return num.toLocaleString('en-US');
+  if (num === 0) return emptyOnZero ? '' : formatDisplayDigits('0');
+  return formatDisplayDigits(num.toLocaleString('en-US'));
 }
 
 export function parseNumberFromInput(val: string | number | undefined | null): number {
   if (val === undefined || val === null || val === '') return 0;
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
-  // Convert Persian (۰-۹) and Arabic-Indic (٠-٩) numbers to English (0-9)
-  const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-  const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-  let clean = String(val);
-  persianDigits.forEach((digit, index) => {
-    clean = clean.replace(new RegExp(digit, 'g'), index.toString());
-  });
-  arabicDigits.forEach((digit, index) => {
-    clean = clean.replace(new RegExp(digit, 'g'), index.toString());
-  });
-  clean = clean.replace(/[,٬،\s]/g, '').trim();
+  // Convert Persian (۰-۹) and Arabic-Indic (٠-٩) numbers and Persian decimal slash to English (0-9)
+  let clean = toEnglishDigits(val)
+    .replace(/٫/g, '.')
+    .replace(/[,٬،\s]/g, '')
+    .trim();
   const res = parseFloat(clean);
   return isNaN(res) ? 0 : res;
 }

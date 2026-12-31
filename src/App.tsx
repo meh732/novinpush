@@ -38,7 +38,7 @@ import { KeyboardCommandPalette } from './components/common/KeyboardCommandPalet
 import { KeyboardShortcutsModal } from './components/common/KeyboardShortcutsModal';
 import { useGlobalKeyboardSystem } from './hooks/useGlobalKeyboardSystem';
 import { Invoice } from './types/accounting';
-import { toPersianDigits } from './utils/dateUtils';
+import { toPersianDigits, setNumeralDisplayMode } from './utils/dateUtils';
 import { applyAppFont } from './utils/appFonts';
 
 import {
@@ -168,6 +168,10 @@ const AccountingApp: React.FC = () => {
   useEffect(() => {
     applyAppFont(settings.appFontFamily);
   }, [settings.appFontFamily]);
+
+  useEffect(() => {
+    setNumeralDisplayMode(settings.numeralDisplayMode);
+  }, [settings.numeralDisplayMode]);
 
   const pendingCashClosingsCount = cashRegisterClosings.filter(
     (c) => c.status === 'pending_approval'

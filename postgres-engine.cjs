@@ -2139,8 +2139,15 @@ class UnifiedPostgresEngine {
       jsonPayload.trimStart().startsWith('--') || jsonPayload.toUpperCase().includes('CREATE TABLE IF NOT EXISTS');
     const finalPayload = isSqlPayload ? jsonPayload : await this.generateSqlBackup();
     const finalSizeKb = Number((Buffer.byteLength(finalPayload, 'utf8') / 1024).toFixed(1));
-    const fileName = `backup_${new Date().toISOString().slice(0, 10)}_v${versionInfo.version}.sql`;
-    const caption = `🛡️ پشتیبان کامل PostgreSQL (.sql) سیستم حسابداری مِه\n🏢 فروشگاه/شرکت: ${
+    const fileName =
+      triggerSource === 'pre_update'
+        ? `pre_update_backup_${new Date().toISOString().slice(0, 10)}_v${versionInfo.version}.sql`
+        : `backup_${new Date().toISOString().slice(0, 10)}_v${versionInfo.version}.sql`;
+    const headerLine =
+      triggerSource === 'pre_update'
+        ? '🔄 پشتیبان خودکار پیش از آپدیت سامانه حسابداری مِه (.sql)'
+        : '🛡️ پشتیبان کامل PostgreSQL (.sql) سیستم حسابداری مِه';
+    const caption = `${headerLine}\n🏢 فروشگاه/شرکت: ${
       companyName || 'حسابداری مِه'
     }\n📅 تاریخ: ${new Date().toLocaleDateString('fa-IR')}\n⏰ ساعت: ${new Date().toLocaleTimeString(
       'fa-IR'
@@ -3314,6 +3321,109 @@ class UnifiedPostgresEngine {
     if (initial.unref) initial.unref();
     this._interactiveBotTimer = setInterval(tick, 5000);
     if (this._interactiveBotTimer.unref) this._interactiveBotTimer.unref();
+  }
+
+  /**
+   * Immediately dispatch a full PostgreSQL (.sql) backup to all configured
+   * Telegram & Bale admin bots (used automatically before app updates or via CLI).
+   */
+  async dispatchPreUpdateBotBackup({ triggerSource = 'pre_update', customSqlPayload = '' } = {}) {
+    await this.init();
+    const db = await this.getDatabaseSnapshot();
+    const botCfg = db.settings?.botBackup || {};
+    const companyName = db.settings?.companyName || 'حسابداری مِه';
+
+    const normalizeBackupIds = (raw) => {
+      const seen = new Set();
+      String(raw || '')
+        .split(/[\n,;]+/)
+        .map((s) =>
+          s
+            .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+            .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+            .trim()
+        )
+        .filter(Boolean)
+        .forEach((id) => seen.add(id));
+      return Array.from(seen).slice(0, 3);
+    };
+
+    const telegramIds =
+      botCfg.telegramBotToken?.trim() && (botCfg.telegramEnabled !== false)
+        ? normalizeBackupIds(botCfg.telegramAdminChatIds)
+        : [];
+    const baleIds =
+      botCfg.baleBotToken?.trim() && (botCfg.baleEnabled !== false)
+        ? normalizeBackupIds(botCfg.baleAdminChatIds)
+        : [];
+
+    if (telegramIds.length === 0 && baleIds.length === 0) {
+      return { ok: true, configured: false, attempted: 0, succeeded: 0, failed: 0, results: [] };
+    }
+
+    const sqlPayload =
+      customSqlPayload && String(customSqlPayload).trim().length > 0
+        ? String(customSqlPayload)
+        : buildPostgresSqlDumpFromSnapshot(db);
+
+    const results = [];
+    for (const chatId of telegramIds) {
+      const res = await this.dispatchBotBackup({
+        platform: 'telegram',
+        botToken: botCfg.telegramBotToken,
+        chatId,
+        backupJSONString: sqlPayload,
+        companyName,
+        triggerSource,
+      });
+      results.push({ platform: 'telegram', chatId, ok: Boolean(res?.ok), message: res?.description || '' });
+    }
+
+    for (const chatId of baleIds) {
+      const res = await this.dispatchBotBackup({
+        platform: 'bale',
+        botToken: botCfg.baleBotToken,
+        chatId,
+        backupJSONString: sqlPayload,
+        companyName,
+        triggerSource,
+      });
+      results.push({ platform: 'bale', chatId, ok: Boolean(res?.ok), message: res?.description || '' });
+    }
+
+    const succeeded = results.filter((r) => r.ok).length;
+    const failed = results.length - succeeded;
+
+    if (succeeded > 0) {
+      try {
+        await this.applyDatabaseUpdate(
+          {
+            baseVersion: db.version,
+            dirtySettings: true,
+            dirtyFinancialYears: false,
+            settings: {
+              ...db.settings,
+              botBackup: {
+                ...botCfg,
+                lastSentTimestamp: Date.now(),
+              },
+            },
+          },
+          { senderClientId: `server_${triggerSource}` }
+        );
+      } catch {
+        // non-fatal if version moved concurrently
+      }
+    }
+
+    return {
+      ok: succeeded > 0,
+      configured: true,
+      attempted: results.length,
+      succeeded,
+      failed,
+      results,
+    };
   }
 
   /**

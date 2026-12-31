@@ -14,7 +14,7 @@ import {
   renderHtmlToPdfBase64,
   renderHtmlToPngBase64,
 } from './reportExportUtils';
-import { GOOGLE_PERSIAN_FONTS_HREF, getActiveAppFontStack } from './appFonts';
+import { getActiveAppFontStack, getActiveAppFontStylesheetLinksHtml } from './appFonts';
 
 export type { BotGroupChannel };
 
@@ -462,7 +462,7 @@ export function buildBlindBijakHtml(dispatchOrder: DispatchOrder, companyName: s
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="${getLocalFontLink()}" />
-<link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+${getActiveAppFontStylesheetLinksHtml()}
 <title>بیجک انبار بدون فی #${dispatchOrder.dispatchNumber}</title>
 <style>
   * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
@@ -672,7 +672,7 @@ export function buildFinalizedExitNoPriceHtml(
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="${getLocalFontLink()}" />
-<link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+${getActiveAppFontStylesheetLinksHtml()}
 <title>وزن خروجی نهایی حواله #${dispatchOrder.dispatchNumber}</title>
 <style>
   * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
@@ -867,7 +867,7 @@ export function buildFinalInvoiceHtml(
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="${getLocalFontLink()}" />
-<link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+${getActiveAppFontStylesheetLinksHtml()}
 <title>فاکتور فروش نهایی شماره ${invoice.invoiceNumber}</title>
 <style>
   * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
@@ -1194,7 +1194,7 @@ export async function dispatchDebtorsCreditorsToBots(
     .join('');
 
   const htmlDoc = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><title>${escapeHtml(modeTitle)}</title>
-    <link rel="stylesheet" href="${getLocalFontLink()}" /><link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+    <link rel="stylesheet" href="${getLocalFontLink()}" />${getActiveAppFontStylesheetLinksHtml()}
     <style>body{font-family:${getActiveAppFontStack()};padding:20px;color:#171717;background:#fff}h2{margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}th,td{border:1px solid #d4d4ce;padding:7px 8px;text-align:right}th{background:#f4f4f0}</style>
     </head><body>
     <h2>${escapeHtml(modeTitle)}</h2>

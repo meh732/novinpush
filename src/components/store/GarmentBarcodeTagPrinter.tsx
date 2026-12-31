@@ -20,8 +20,8 @@ import {
 } from '../../utils/garmentTagPdf';
 import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
 import {
-  GOOGLE_PERSIAN_FONTS_HREF,
   getActiveAppFontStack,
+  getActiveAppFontStylesheetLinksHtml,
   waitForActiveAppFont,
 } from '../../utils/appFonts';
 import { getApiUrl } from '../../utils/apiConfig';
@@ -565,7 +565,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   <meta charset="UTF-8" />
   <title></title>
   <link rel="stylesheet" href="${origin}/fonts/vazirmatn.css" />
-  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+  ${getActiveAppFontStylesheetLinksHtml()}
   <style>
     @page {
       size: ${pageSizeCss};

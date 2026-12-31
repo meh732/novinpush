@@ -41,7 +41,12 @@ import {
   ChevronLeft,
   Type,
 } from 'lucide-react';
-import { getCurrentShamsiDate, toPersianDigits } from '../../utils/dateUtils';
+import {
+  getCurrentShamsiDate,
+  getNumeralDisplayMode,
+  setNumeralDisplayMode,
+  toPersianDigits,
+} from '../../utils/dateUtils';
 import { APP_FONT_OPTIONS, applyAppFont, getAppFontOption } from '../../utils/appFonts';
 import type { ElectronServerStatus } from '../../vite-env';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
@@ -653,10 +658,32 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <span className="flex items-center gap-2.5 text-[#262624] font-medium">
                         <Coins className="w-4 h-4 text-[#5C5C57]" />
-                        <span>تغییر واحد پول</span>
+                        <span>تغییر واحد پول (تبدیل خودکار)</span>
                       </span>
                       <span className="text-[11px] font-semibold text-[#0F5C52]">
                         {settings.currency} ⇄ {settings.currency === 'تومان' ? 'ریال' : 'تومان'}
+                      </span>
+                    </button>
+
+                    <button
+                      id="btn-toggle-numeral-mode"
+                      type="button"
+                      onClick={() => {
+                        const currentMode = settings.numeralDisplayMode || getNumeralDisplayMode();
+                        const nextMode = currentMode === 'persian' ? 'english' : 'persian';
+                        setNumeralDisplayMode(nextMode);
+                        updateSettings({ numeralDisplayMode: nextMode });
+                      }}
+                      className="w-full text-right px-3 py-2.5 rounded-xl hover:bg-[#F4F4F0] flex items-center justify-between transition"
+                    >
+                      <span className="flex items-center gap-2.5 text-[#262624] font-medium">
+                        <Type className="w-4 h-4 text-[#5C5C57]" />
+                        <span>نوع نمایش اعداد</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#0F5C52]">
+                        {(settings.numeralDisplayMode || getNumeralDisplayMode()) === 'persian'
+                          ? 'فارسی (۱۲۳) ⇄ 123'
+                          : 'انگلیسی (123) ⇄ ۱۲۳'}
                       </span>
                     </button>
 
@@ -670,7 +697,7 @@ export const Header: React.FC<HeaderProps> = ({
                           {getAppFontOption(settings.appFontFamily).label.replace(' (پیش‌فرض)', '')}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1">
+                      <div className="grid grid-cols-2 gap-1 max-h-44 overflow-y-auto pl-0.5">
                         {APP_FONT_OPTIONS.map((fontOpt) => {
                           const isActive = getAppFontOption(settings.appFontFamily).key === fontOpt.key;
                           return (

@@ -3,9 +3,9 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { getCurrentShamsiDate } from './dateUtils';
 import {
-  GOOGLE_PERSIAN_FONTS_HREF,
   getActiveAppFontPrimaryName,
   getActiveAppFontStack,
+  getActiveAppFontStylesheetLinksHtml,
 } from './appFonts';
 
 export interface ExportColumn {
@@ -690,7 +690,7 @@ function buildStyledReportHtml(report: PdfReportDefinition, forCanvas = false): 
   <meta charset="UTF-8" />
   <title>${escapeHtml(report.reportTitle)} - ${escapeHtml(report.companyName)}</title>
   <link rel="stylesheet" href="${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/vazirmatn.css" />
-  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+  ${getActiveAppFontStylesheetLinksHtml()}
   <style>
     @page {
       size: ${orientation};

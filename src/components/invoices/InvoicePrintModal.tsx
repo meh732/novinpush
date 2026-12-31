@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Invoice } from '../../types/accounting';
 import { useAccounting } from '../../context/AccountingContext';
-import { formatCurrency, numberToWordsPersian } from '../../utils/dateUtils';
+import { formatCurrency, numberToWordsPersian, toPersianDigits } from '../../utils/dateUtils';
 import { formatInvoiceSeriesCode } from '../../utils/sequenceUtils';
 import { getActiveAppFontStack, waitForActiveAppFont } from '../../utils/appFonts';
 import { PinchZoomReportWrapper } from '../common/PinchZoomReportWrapper';
@@ -153,23 +153,23 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
                 <div>
                   <span className="text-slate-600 font-sans font-medium text-[11px]">شماره فاکتور: </span>
                   <span className="font-bold text-slate-900">
-                    {formatInvoiceSeriesCode(invoice.type, invoice.invoiceNumber)}
+                    {toPersianDigits(formatInvoiceSeriesCode(invoice.type, invoice.invoiceNumber))}
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-600 font-sans font-medium text-[11px]">تاریخ: </span>
-                  <span className="font-bold text-slate-900">{invoice.date}</span>
+                  <span className="font-bold text-slate-900">{toPersianDigits(invoice.date)}</span>
                 </div>
                 {invoice.voucherId && (
                   <div>
                     <span className="text-slate-600 font-sans font-medium text-[11px]">شماره سند: </span>
-                    <span className="text-slate-800">{invoice.voucherId.replace('vch-', '')}</span>
+                    <span className="text-slate-800">{toPersianDigits(invoice.voucherId.replace('vch-', ''))}</span>
                   </div>
                 )}
                 {invoice.dispatchNumber && (
                   <div>
                     <span className="text-slate-600 font-sans font-medium text-[11px]">شماره بیجک انبار: </span>
-                    <span className="text-indigo-700 font-bold">#{invoice.dispatchNumber}</span>
+                    <span className="text-indigo-700 font-bold">#{toPersianDigits(invoice.dispatchNumber)}</span>
                   </div>
                 )}
               </div>
@@ -239,14 +239,14 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
                       : [];
                     return (
                     <tr key={item.id || idx} className="hover:bg-slate-50">
-                      <td className="py-2 px-2 border-l border-slate-200 text-center font-mono">{idx + 1}</td>
+                      <td className="py-2 px-2 border-l border-slate-200 text-center font-mono">{toPersianDigits(idx + 1)}</td>
                       <td className="py-2 px-3 border-l border-slate-200 font-medium text-slate-900">
                         <div>{item.productTitle}</div>
                         {item.fabricDetails && (
                           <div className="mt-1 space-y-1 text-[10px] text-slate-600">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="px-1.5 py-0.5 bg-[#ECF5F3] text-[#0F5C52] border border-[#C6E2DC] rounded font-bold">
-                                {item.fabricDetails.rollCount}{' '}
+                                {toPersianDigits(item.fabricDetails.rollCount)}{' '}
                                 {item.fabricDetails.packageType === 'compact'
                                   ? 'کامپکت'
                                   : item.fabricDetails.packageType === 'roll'
@@ -260,7 +260,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
                               )}
                               {item.fabricDetails.dispatchNumber && (
                                 <span className="font-mono text-slate-500">
-                                  حواله #{item.fabricDetails.dispatchNumber}
+                                  حواله #{toPersianDigits(item.fabricDetails.dispatchNumber)}
                                 </span>
                               )}
                             </div>
@@ -281,16 +281,16 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
                         )}
                       </td>
                       <td className="py-2 px-2 border-l border-slate-200 text-center text-slate-600">{item.unit}</td>
-                      <td className="py-2 px-2 border-l border-slate-200 text-center font-mono font-bold">{item.quantity}</td>
-                      <td className="py-2 px-3 border-l border-slate-200 text-left font-mono">{item.unitPrice.toLocaleString()}</td>
+                      <td className="py-2 px-2 border-l border-slate-200 text-center font-mono font-bold">{toPersianDigits(item.quantity)}</td>
+                      <td className="py-2 px-3 border-l border-slate-200 text-left font-mono">{toPersianDigits(item.unitPrice.toLocaleString())}</td>
                       <td className="py-2 px-3 border-l border-slate-200 text-left font-mono text-slate-600">
-                        {item.discountAmount > 0 ? item.discountAmount.toLocaleString() : '۰'}
+                        {item.discountAmount > 0 ? toPersianDigits(item.discountAmount.toLocaleString()) : toPersianDigits(0)}
                       </td>
                       <td className="py-2 px-3 border-l border-slate-200 text-left font-mono text-slate-600">
-                        {item.taxAmount > 0 ? item.taxAmount.toLocaleString() : '۰'}
+                        {item.taxAmount > 0 ? toPersianDigits(item.taxAmount.toLocaleString()) : toPersianDigits(0)}
                       </td>
                       <td className="py-2 px-3 text-left font-mono font-bold text-slate-900">
-                        {item.totalPrice.toLocaleString()}
+                        {toPersianDigits(item.totalPrice.toLocaleString())}
                       </td>
                     </tr>
                     );

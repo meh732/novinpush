@@ -349,15 +349,23 @@ export interface CompanySettings {
   labelTemplate?: LabelTemplateSettings;
   storePrint?: StorePrintSettings;
   appFontFamily?: AppFontKey;
+  numeralDisplayMode?: 'persian' | 'english';
 }
 
 export type AppFontKey =
   | 'vazirmatn'
+  | 'estedad'
+  | 'shabnam'
+  | 'sahel'
+  | 'samim'
+  | 'parastoo'
   | 'ibm_plex'
+  | 'noto_sans'
+  | 'alexandria'
   | 'readex_pro'
-  | 'baloo'
   | 'cairo'
-  | 'noto_naskh';
+  | 'noto_naskh'
+  | 'baloo';
 
 export interface StorePrintSettings {
   storeTitle?: string;

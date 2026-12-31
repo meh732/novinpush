@@ -11,8 +11,8 @@ import {
 } from '../../utils/warehouseUtils';
 import { Printer, X, QrCode, Tag, SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
 import {
-  GOOGLE_PERSIAN_FONTS_HREF,
   getActiveAppFontStack,
+  getActiveAppFontStylesheetLinksHtml,
   waitForActiveAppFont,
 } from '../../utils/appFonts';
 
@@ -204,7 +204,7 @@ export const FabricLabelPrintModal: React.FC<FabricLabelPrintModalProps> = ({
   <meta charset="UTF-8" />
   <title></title>
   <link rel="stylesheet" href="${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/vazirmatn.css" />
-  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+  ${getActiveAppFontStylesheetLinksHtml()}
   <style>
     @page { size: ${wMm}mm ${hMm}mm; margin: 0; }
     * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }

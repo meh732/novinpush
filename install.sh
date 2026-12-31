@@ -467,7 +467,102 @@ create_full_backup() {
         echo -e "${GREEN}  [OK] Offline SSL Root CA   : ${BACKUP_DIR}/ssl-ca/${NC}"
     fi
 
+    LAST_BACKUP_SQL_FILE="${sql_file}"
     return 0
+}
+
+dispatch_pre_update_bot_backup() {
+    local reason="${1:-pre_update}"
+    local port
+    port=$(get_current_port)
+
+    echo -e "\n${BLUE}[BOT BACKUP] Dispatching automatic pre-update backup to Telegram / Bale bots...${NC}"
+
+    # 1) Prefer live local API endpoint while service is running (avoids PGlite lock & includes sidecar stores)
+    if systemctl is-active --quiet "${SERVICE_NAME}" 2>/dev/null; then
+        local api_resp=""
+        if api_resp=$(curl -fsS --max-time 45 -X POST \
+            -H "Content-Type: application/json" \
+            -d "{\"reason\":\"${reason}\"}" \
+            "http://127.0.0.1:${port}/api/backup/dispatch-bots" 2>/dev/null); then
+            if echo "${api_resp}" | grep -q '"configured":false'; then
+                echo -e "${DIM}  [INFO] No Telegram/Bale backup bot configured yet — skipping bot dispatch.${NC}"
+                return 0
+            fi
+            local sent_count
+            sent_count=$(echo "${api_resp}" | sed -n 's/.*"succeeded":\([0-9]*\).*/\1/p')
+            local total_count
+            total_count=$(echo "${api_resp}" | sed -n 's/.*"attempted":\([0-9]*\).*/\1/p')
+            if [ -n "${sent_count}" ] && [ "${sent_count}" -gt 0 ] 2>/dev/null; then
+                echo -e "${GREEN}  [OK] Pre-update SQL backup sent to ${sent_count}/${total_count:-${sent_count}} bot admin(s) on Telegram/Bale.${NC}"
+                return 0
+            fi
+            echo -e "${YELLOW}  [WARN] Bot backup attempted (${sent_count:-0}/${total_count:-0} succeeded). Local backups are safely stored in ${BACKUP_DIR}.${NC}"
+            return 0
+        fi
+    fi
+
+    # 2) Offline Node fallback (works even if server was stopped or running older server core before this route existed)
+    if [ -f "${INSTALL_DIR}/postgres-engine.cjs" ] && command -v node >/dev/null 2>&1; then
+        local stopped_for_bot=0
+        if systemctl is-active --quiet "${SERVICE_NAME}" 2>/dev/null; then
+            stopped_for_bot=1
+            systemctl stop "${SERVICE_NAME}" >/dev/null 2>&1 || true
+            sleep 1
+        fi
+
+        local bot_out=""
+        bot_out=$(cd "${INSTALL_DIR}" && REASON="${reason}" SQL_FILE="${LAST_BACKUP_SQL_FILE:-}" node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { UnifiedPostgresEngine } = require('./postgres-engine.cjs');
+            (async () => {
+              const engine = new UnifiedPostgresEngine({
+                dataDir: process.env.DATA_DIR || path.join(process.cwd(), 'data'),
+                pgDataDir: process.env.POSTGRES_DATA_DIR,
+              });
+              const sqlFile = process.env.SQL_FILE;
+              const customSql = sqlFile && fs.existsSync(sqlFile) ? fs.readFileSync(sqlFile, 'utf8') : '';
+              if (typeof engine.dispatchPreUpdateBotBackup === 'function') {
+                const res = await engine.dispatchPreUpdateBotBackup({
+                  triggerSource: process.env.REASON || 'pre_update',
+                  customSqlPayload: customSql,
+                });
+                console.log(JSON.stringify(res));
+              } else {
+                const db = await engine.getDatabaseSnapshot();
+                const botCfg = db.settings?.botBackup || {};
+                const parseIds = (r) => String(r || '').split(/[\\n,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
+                const tgIds = botCfg.telegramBotToken?.trim() ? parseIds(botCfg.telegramAdminChatIds) : [];
+                const baleIds = botCfg.baleBotToken?.trim() ? parseIds(botCfg.baleAdminChatIds) : [];
+                const payload = customSql || (await engine.generateSqlBackup());
+                let okCount = 0;
+                for (const id of tgIds) {
+                  const r = await engine.dispatchBotBackup({ platform: 'telegram', botToken: botCfg.telegramBotToken, chatId: id, backupJSONString: payload, companyName: db.settings?.companyName || 'حسابداری مِه', triggerSource: 'pre_update' });
+                  if (r?.ok) okCount++;
+                }
+                for (const id of baleIds) {
+                  const r = await engine.dispatchBotBackup({ platform: 'bale', botToken: botCfg.baleBotToken, chatId: id, backupJSONString: payload, companyName: db.settings?.companyName || 'حسابداری مِه', triggerSource: 'pre_update' });
+                  if (r?.ok) okCount++;
+                }
+                console.log(JSON.stringify({ configured: tgIds.length + baleIds.length > 0, attempted: tgIds.length + baleIds.length, succeeded: okCount }));
+              }
+              await engine.close();
+            })().catch((e) => { console.error(e.message || e); process.exit(1); });
+        " 2>/dev/null || true)
+
+        if [ "$stopped_for_bot" -eq 1 ]; then
+            systemctl start "${SERVICE_NAME}" >/dev/null 2>&1 || true
+        fi
+
+        if echo "${bot_out}" | grep -q '"configured":false'; then
+            echo -e "${DIM}  [INFO] No Telegram/Bale backup bot configured — skipping bot dispatch.${NC}"
+        elif echo "${bot_out}" | grep -q '"succeeded":[1-9]'; then
+            echo -e "${GREEN}  [OK] Pre-update SQL backup sent to configured Telegram/Bale bot admin(s).${NC}"
+        else
+            echo -e "${YELLOW}  [WARN] Could not deliver pre-update backup to bots (check internet/bot token). Local backup is safely saved.${NC}"
+        fi
+    fi
 }
 
 # ------------------------------------------------------------------------------
@@ -1135,11 +1230,12 @@ update_app() {
 
     echo -e "${BLUE}[INFO] Update source selected:${NC} ${target_repo}"
 
-    # MANDATORY PRE-UPDATE BACKUP
+    # MANDATORY PRE-UPDATE BACKUP (Local + Automatic Telegram/Bale Bot Dispatch)
     if ! create_full_backup "pre_update"; then
         echo -e "${RED}[ERROR] Mandatory pre-update backup failed. Update aborted to protect your data.${NC}"
         return 1
     fi
+    dispatch_pre_update_bot_backup "pre_update" || true
 
     echo -e "\n${BLUE}[UPDATE] Stopping ${SERVICE_NAME} service...${NC}"
     systemctl stop "${SERVICE_NAME}" 2>/dev/null || true

@@ -1931,14 +1931,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       </td>
                       <td className="py-2 px-2">
                         <input
-                          type="number"
-                          step="0.01"
-                          min="0"
+                          type="text"
+                          inputMode="decimal"
                           dir="ltr"
                           id={`input-item-${idx}-qty`}
                           value={row.quantity}
                           onFocus={handleInputFocus}
-                          onChange={(e) => updateItemField(idx, 'quantity', parseFloat(e.target.value) || 0)}
+                          onChange={(e) => updateItemField(idx, 'quantity', Math.max(0, parseNumberFromInput(e.target.value)))}
                           onKeyDown={(e) => handleKeyDown(e, `input-item-${idx}-price`)}
                           className="w-full text-center border border-slate-300 focus:border-indigo-500 rounded px-1 py-1 text-xs font-mono font-bold outline-hidden bg-white"
                           required
@@ -1960,32 +1959,32 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       </td>
                       <td className="py-2 px-2">
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
+                          dir="ltr"
                           id={`input-item-${idx}-discount`}
-                          min="0"
-                          max="100"
                           value={row.discountPercent}
                           onFocus={handleInputFocus}
-                          onChange={(e) => updateItemField(idx, 'discountPercent', parseFloat(e.target.value) || 0)}
+                          onChange={(e) => updateItemField(idx, 'discountPercent', Math.max(0, Math.min(100, parseNumberFromInput(e.target.value))))}
                           onKeyDown={(e) => handleKeyDown(e, `input-item-${idx}-tax`)}
                           className="w-full text-center border border-slate-200 rounded px-1 py-1 text-xs font-mono outline-hidden"
                         />
                       </td>
                       <td className="py-2 px-2">
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
+                          dir="ltr"
                           id={`input-item-${idx}-tax`}
-                          min="0"
-                          max="100"
                           value={row.taxPercent}
                           onFocus={handleInputFocus}
-                          onChange={(e) => updateItemField(idx, 'taxPercent', parseFloat(e.target.value) || 0)}
+                          onChange={(e) => updateItemField(idx, 'taxPercent', Math.max(0, Math.min(100, parseNumberFromInput(e.target.value))))}
                           onKeyDown={(e) => handleKeyDown(e, undefined, true, idx)}
                           className="w-full text-center border border-slate-200 rounded px-1 py-1 text-xs font-mono outline-hidden"
                         />
                       </td>
                       <td className="py-2 px-3 text-left font-mono font-bold text-slate-900">
-                        {row.totalPrice.toLocaleString()}
+                        {formatNumberWithCommas(row.totalPrice)}
                       </td>
                       <td className="py-2 px-2 text-center">
                         <button
@@ -2080,14 +2079,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div>
                       <label className="text-[11px] text-slate-600 font-bold block mb-0.5">وزن / تعداد ({row.unit}):</label>
                       <input
-                        type="number"
-                        step="0.01"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         dir="ltr"
                         id={`input-item-mobile-${idx}-qty`}
                         value={row.quantity}
                         onFocus={handleInputFocus}
-                        onChange={(e) => updateItemField(idx, 'quantity', parseFloat(e.target.value) || 0)}
+                        onChange={(e) => updateItemField(idx, 'quantity', Math.max(0, parseNumberFromInput(e.target.value)))}
                         onKeyDown={(e) => handleKeyDown(e, `input-item-mobile-${idx}-price`)}
                         className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-mono font-bold text-center"
                       />
@@ -2112,15 +2110,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div>
                       <label className="text-[11px] text-slate-600 font-bold block mb-0.5">تخفیف (%):</label>
                       <input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        max="100"
+                        type="text"
+                        inputMode="decimal"
                         dir="ltr"
                         value={row.discountPercent}
                         onFocus={handleInputFocus}
                         onChange={(e) =>
-                          updateItemField(idx, 'discountPercent', Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)))
+                          updateItemField(idx, 'discountPercent', Math.max(0, Math.min(100, parseNumberFromInput(e.target.value))))
                         }
                         className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs font-mono font-bold text-center"
                       />
@@ -2128,15 +2124,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div>
                       <label className="text-[11px] text-slate-600 font-bold block mb-0.5">مالیات (%):</label>
                       <input
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        max="100"
+                        type="text"
+                        inputMode="decimal"
                         dir="ltr"
                         value={row.taxPercent}
                         onFocus={handleInputFocus}
                         onChange={(e) =>
-                          updateItemField(idx, 'taxPercent', Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)))
+                          updateItemField(idx, 'taxPercent', Math.max(0, Math.min(100, parseNumberFromInput(e.target.value))))
                         }
                         className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs font-mono font-bold text-center"
                       />
@@ -2146,7 +2140,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <div className="flex items-center justify-between bg-indigo-50/50 p-2 rounded-lg text-[11px]">
                     <span className="text-slate-600 font-semibold">جمع این سطر:</span>
                     <span className="font-bold text-indigo-900 font-mono tabular-nums">
-                      {row.totalPrice.toLocaleString()} {settings.currency}
+                      {formatNumberWithCommas(row.totalPrice)} {settings.currency}
                     </span>
                   </div>
                 </div>

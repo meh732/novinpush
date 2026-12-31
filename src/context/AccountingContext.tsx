@@ -76,7 +76,21 @@ import {
   defaultCheques,
   defaultFinancialTransactions
 } from '../utils/defaultData';
-import { getCurrentShamsiDate } from '../utils/dateUtils';
+import { getCurrentShamsiDate, setNumeralDisplayMode } from '../utils/dateUtils';
+import {
+  scaleBankAccountsForCurrency,
+  scaleCashRegisterClosingsForCurrency,
+  scaleChequesForCurrency,
+  scaleContactsForCurrency,
+  scaleDispatchOrdersForCurrency,
+  scaleExpensesForCurrency,
+  scaleFinancialTransactionsForCurrency,
+  scaleFinancialYearsForCurrency,
+  scaleInvoicesForCurrency,
+  scalePaymentApprovalsForCurrency,
+  scaleProductsForCurrency,
+  scaleVouchersForCurrency,
+} from '../utils/currencyConversion';
 import { calculateTrialBalance } from '../utils/financialCalculations';
 import {
   dispatchBackupToAllAdmins,
@@ -1738,6 +1752,43 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Methods
   const updateSettings = (newSettings: Partial<CompanySettings>) => {
+    if (newSettings.numeralDisplayMode) {
+      setNumeralDisplayMode(newSettings.numeralDisplayMode);
+    }
+
+    const prevCurrency = settings.currency;
+    const nextCurrency = newSettings.currency;
+    const isRialToToman = prevCurrency === 'ریال' && nextCurrency === 'تومان';
+    const isTomanToRial = prevCurrency === 'تومان' && nextCurrency === 'ریال';
+
+    if (isRialToToman || isTomanToRial) {
+      const factor = isRialToToman ? 0.1 : 10;
+      setProducts((prev) => scaleProductsForCurrency(prev, factor));
+      setVouchers((prev) => scaleVouchersForCurrency(prev, factor));
+      setInvoices((prev) => scaleInvoicesForCurrency(prev, factor));
+      setContacts((prev) => scaleContactsForCurrency(prev, factor));
+      setBankAccounts((prev) => scaleBankAccountsForCurrency(prev, factor));
+      setExpenses((prev) => scaleExpensesForCurrency(prev, factor));
+      setCheques((prev) => scaleChequesForCurrency(prev, factor));
+      setFinancialTransactions((prev) => scaleFinancialTransactionsForCurrency(prev, factor));
+      setPaymentApprovals((prev) => scalePaymentApprovalsForCurrency(prev, factor));
+      setDispatchOrders((prev) => scaleDispatchOrdersForCurrency(prev, factor));
+      setFinancialYears((prev) => scaleFinancialYearsForCurrency(prev, factor));
+      setCashRegisterClosings((prev) => {
+        const scaled = scaleCashRegisterClosingsForCurrency(prev, factor);
+        persistCashClosings(scaled);
+        return scaled;
+      });
+      void recordUserAuditEvent({
+        actionType: 'update',
+        module: 'settings',
+        entityLabel: `تبدیل واحد پول (${prevCurrency} ← ${nextCurrency})`,
+        details: isRialToToman
+          ? 'کلیه مبالغ اسناد، فاکتورها، فی کالاها، بانک‌ها، چک‌ها و هزینه‌ها به صورت خودکار بر ۱۰ تقسیم شد (حذف یک صفر).'
+          : 'کلیه مبالغ اسناد، فاکتورها، فی کالاها، بانک‌ها، چک‌ها و هزینه‌ها به صورت خودکار در ۱۰ ضرب شد (افزودن یک صفر).',
+      });
+    }
+
     setSettings((prev) => ({ ...prev, ...newSettings }));
   };
 

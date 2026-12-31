@@ -3,8 +3,10 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { applyAppFont } from './utils/appFonts';
+import { setNumeralDisplayMode } from './utils/dateUtils';
 
 applyAppFont();
+setNumeralDisplayMode();
 
 // Register PWA Service Worker in both development and production for mobile/desktop PWA + notifications
 if ('serviceWorker' in navigator) {

@@ -4,62 +4,156 @@ export interface AppFontOption {
   key: AppFontKey;
   label: string;
   subtitle: string;
+  badge: string;
   primaryFamily: string;
   cssStack: string;
+  stylesheetHref?: string;
   sampleText: string;
 }
 
 export const GOOGLE_PERSIAN_FONTS_HREF =
-  'https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@400;500;600;700&display=swap';
+  'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&family=Baloo+Bhaijaan+2:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Readex+Pro:wght@400;500;600;700&display=swap';
+
+export const ESTEDAD_FONT_HREF =
+  'https://cdn.jsdelivr.net/npm/@fontsource-variable/estedad@latest/index.css';
+export const SHABNAM_FONT_HREF =
+  'https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css';
+export const SAHEL_FONT_HREF =
+  'https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css';
+export const SAMIM_FONT_HREF =
+  'https://cdn.jsdelivr.net/gh/rastikerdar/samim-font@v4.0.5/dist/font-face.css';
+export const PARASTOO_FONT_HREF =
+  'https://cdn.jsdelivr.net/gh/rastikerdar/parastoo-font@v1.0.0-alpha5/dist/font-face.css';
 
 export const APP_FONT_OPTIONS: AppFontOption[] = [
   {
     key: 'vazirmatn',
     label: 'وزیرمتن (پیش‌فرض)',
-    subtitle: 'استاندارد، خوانا و ۱۰۰٪ آفلاین',
+    subtitle: 'استاندارد، فوق‌العاده خوانا و ۱۰۰٪ آفلاین',
+    badge: 'آفلاین و رسمی',
     primaryFamily: 'Vazirmatn',
     cssStack: "'Vazirmatn', 'IRANSans', 'Segoe UI', 'Tahoma', system-ui, sans-serif",
-    sampleText: 'فروشگاه پوشاک مِه — ۱,۲۵۰,۰۰۰ تومان',
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'estedad',
+    label: 'استعداد (Estedad)',
+    subtitle: 'مدرن، استارتاپی و از محبوب‌ترین فونت‌های روز ایران',
+    badge: 'بروز و حرفه‌ای',
+    primaryFamily: 'Estedad Variable',
+    cssStack: "'Estedad Variable', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: ESTEDAD_FONT_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'shabnam',
+    label: 'شبنم (Shabnam)',
+    subtitle: 'رسمی، اداری و بسیار تمیز برای فاکتور و لیبل',
+    badge: 'رسمی و اداری',
+    primaryFamily: 'Shabnam',
+    cssStack: "'Shabnam', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: SHABNAM_FONT_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'sahel',
+    label: 'ساحل (Sahel)',
+    subtitle: 'خوش‌تراش، شرکتی و چشم‌نواز در چاپ و مانیتور',
+    badge: 'حرفه‌ای و شرکتی',
+    primaryFamily: 'Sahel',
+    cssStack: "'Sahel', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: SAHEL_FONT_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'samim',
+    label: 'صمیم (Samim)',
+    subtitle: 'منظم، مالی و بسیار مناسب اسناد و گزارش‌های رسمی',
+    badge: 'رسمی و مالی',
+    primaryFamily: 'Samim',
+    cssStack: "'Samim', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: SAMIM_FONT_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'parastoo',
+    label: 'پرستو (Parastoo)',
+    subtitle: 'کلاسیک، رسمی و چاپ‌پسند با خوانایی بالا',
+    badge: 'رسمی و چاپی',
+    primaryFamily: 'Parastoo',
+    cssStack: "'Parastoo', 'Vazirmatn', 'Tahoma', serif",
+    stylesheetHref: PARASTOO_FONT_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
   },
   {
     key: 'ibm_plex',
     label: 'آی‌بی‌ام پلکس فارسی',
-    subtitle: 'رسمی، شرکتی و فوق‌العاده شکیل',
+    subtitle: 'شرکتی، بین‌المللی و فوق‌العاده حرفه‌ای',
+    badge: 'شرکتی رسمی',
     primaryFamily: 'IBM Plex Sans Arabic',
     cssStack: "'IBM Plex Sans Arabic', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
-    sampleText: 'فروشگاه پوشاک مِه — ۱,۲۵۰,۰۰۰ تومان',
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'noto_sans',
+    label: 'نوتو سنس فارسی',
+    subtitle: 'استاندارد مدرن، تمیز و بسیار متوازن برای اعداد',
+    badge: 'استاندارد مدرن',
+    primaryFamily: 'Noto Sans Arabic',
+    cssStack: "'Noto Sans Arabic', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'alexandria',
+    label: 'الکساندرا (Alexandria)',
+    subtitle: 'هندسی، بروز و مدرن مناسب برندهای پوشاک',
+    badge: 'مدرن و لوکس',
+    primaryFamily: 'Alexandria',
+    cssStack: "'Alexandria', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
   },
   {
     key: 'readex_pro',
     label: 'ریدکس پرو',
-    subtitle: 'مینیمال، مدرن و لوکس فروشگاهی',
+    subtitle: 'مینیمال، مدرن و خوانا در ابعاد کوچک لیبل',
+    badge: 'مینیمال و مدرن',
     primaryFamily: 'Readex Pro',
     cssStack: "'Readex Pro', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
-    sampleText: 'فروشگاه پوشاک مِه — ۱,۲۵۰,۰۰۰ تومان',
-  },
-  {
-    key: 'baloo',
-    label: 'بالو فارسی',
-    subtitle: 'نرم، گرد و صمیمی (ویژه پوشاک)',
-    primaryFamily: 'Baloo Bhaijaan 2',
-    cssStack: "'Baloo Bhaijaan 2', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
-    sampleText: 'فروشگاه پوشاک مِه — ۱,۲۵۰,۰۰۰ تومان',
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
   },
   {
     key: 'cairo',
     label: 'کایرو (قاهره)',
-    subtitle: 'هندسی، پرقدرت و چشم‌نواز',
+    subtitle: 'هندسی، پرقدرت و چشم‌نواز در تیترها',
+    badge: 'هندسی و مدرن',
     primaryFamily: 'Cairo',
     cssStack: "'Cairo', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
-    sampleText: 'فروشگاه پوشاک مِه — ۱,۲۵۰,۰۰۰ تومان',
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
   },
   {
     key: 'noto_naskh',
-    label: 'نوتو نسخ کلاسیک',
-    subtitle: 'اصیل، مجلسی و اداری',
+    label: 'نوتو نسخ رسمی',
+    subtitle: 'اصیل، اداری و مجلسی برای فاکتورهای رسمی',
+    badge: 'نسخ رسمی',
     primaryFamily: 'Noto Naskh Arabic',
     cssStack: "'Noto Naskh Arabic', 'Vazirmatn', 'Tahoma', serif",
-    sampleText: 'فروشگاه پوشاک مِه — ۱,۲۵۰,۰۰۰ تومان',
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
+  },
+  {
+    key: 'baloo',
+    label: 'بالو فارسی',
+    subtitle: 'نرم، گرد و صمیمی (ویژه فروشگاه پوشاک)',
+    badge: 'فروشگاهی',
+    primaryFamily: 'Baloo Bhaijaan 2',
+    cssStack: "'Baloo Bhaijaan 2', 'Vazirmatn', 'Tahoma', system-ui, sans-serif",
+    stylesheetHref: GOOGLE_PERSIAN_FONTS_HREF,
+    sampleText: 'فاکتور فروش فروشگاه مِه — ۱,۲۵۰,۰۰۰ تومان',
   },
 ];
 
@@ -136,13 +230,23 @@ export function getActiveAppFontPrimaryName(): string {
 }
 
 /**
+ * Returns the HTML <link> tag(s) needed by print iframes and HTML exports
+ * to load the currently selected Persian font cleanly and quickly.
+ */
+export function getActiveAppFontStylesheetLinksHtml(): string {
+  const active = getActiveAppFontOption();
+  if (!active.stylesheetHref) return '';
+  return `<link rel="stylesheet" href="${active.stylesheetHref}" />`;
+}
+
+/**
  * Waits for the currently selected Persian font weights to finish loading
  * inside a target document (main page or hidden print iframe) before printing
  * or rasterizing to canvas, bounded by maxWaitMs so printing never stalls.
  */
 export async function waitForActiveAppFont(
   targetDoc?: Document | null,
-  maxWaitMs: number = 800
+  maxWaitMs: number = 850
 ): Promise<void> {
   const doc = targetDoc || (typeof document !== 'undefined' ? document : null);
   if (!doc) return;
@@ -163,7 +267,7 @@ export async function waitForActiveAppFont(
       if (pendingLinks.length > 0) {
         await Promise.race([
           Promise.allSettled(pendingLinks),
-          new Promise<void>((resolve) => setTimeout(resolve, Math.min(450, maxWaitMs))),
+          new Promise<void>((resolve) => setTimeout(resolve, Math.min(500, maxWaitMs))),
         ]);
       }
 
