@@ -26,6 +26,18 @@ export interface ElectronAPI {
   connectRemoteServer: (remoteUrl: string) => Promise<ElectronServerStatus>;
   openDataDirectory: () => Promise<string>;
   restartServer: () => Promise<ElectronServerStatus>;
+  listPrinters?: () => Promise<{
+    ok: boolean;
+    printers: { name: string; displayName: string; isDefault: boolean; status: number }[];
+    autoSelected: string | null;
+    error?: string;
+  }>;
+  printLabelSilent?: (payload: {
+    html: string;
+    widthMm: number;
+    heightMm: number;
+    printerName?: string;
+  }) => Promise<{ ok: boolean; printerName?: string; error?: string }>;
 }
 
 export interface ElectronClientConfig {

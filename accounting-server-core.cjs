@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 const JSZip = require('jszip');
 const { UnifiedPostgresEngine } = require('./postgres-engine.cjs');
 const { mountApiProxyGateway } = require('./api-proxy-gateway.cjs');
@@ -1376,6 +1377,200 @@ async function setupAccountingServerCore(app, options = {}) {
         ok: false,
         description: err?.message || 'خطا در ارسال پیام/فایل به ربات پیام‌رسان',
       });
+    }
+  });
+
+  // 6.8 Live Bot Connection Test Proxy (validates token via getMe + optional test message)
+  app.post('/api/bot/test-connection', async (req, res) => {
+    const user = await requireAuthenticatedUser(req, res);
+    if (!user) return;
+    if (user.role !== 'admin' && !user.permissions?.canManageBackupAndYearEnd) {
+      res.status(403).json({ ok: false, description: 'مجوز تست اتصال ربات را ندارید.' });
+      return;
+    }
+    try {
+      const { platform, botToken, chatId } = req.body || {};
+      let resolvedToken = String(botToken || '').trim();
+      if (!resolvedToken || resolvedToken.includes('••')) {
+        const snap = await pgEngine.getDatabaseSnapshot();
+        resolvedToken =
+          platform === 'bale'
+            ? String(snap?.settings?.botBackup?.baleBotToken || '').trim()
+            : String(snap?.settings?.botBackup?.telegramBotToken || '').trim();
+      }
+      const result = await pgEngine.testBotConnection({ platform, botToken: resolvedToken, chatId });
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, description: err?.message || 'خطا در تست اتصال ربات' });
+    }
+  });
+
+  // 6.9 Direct Windows Spooler Thermal Label Printing (Zero browser dialog, zero headers, Row 1)
+  function listWindowsPrintersSafe() {
+    return new Promise((resolve) => {
+      if (process.platform !== 'win32') {
+        resolve([]);
+        return;
+      }
+      execFile(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          'Get-Printer | Select-Object Name,DriverName,PortName | ConvertTo-Json -Compress',
+        ],
+        { windowsHide: true, timeout: 8000 },
+        (err, stdout) => {
+          if (err || !stdout) {
+            resolve([]);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(String(stdout).trim());
+            const list = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+            resolve(
+              list
+                .map((p) => ({
+                  name: String(p.Name || '').trim(),
+                  displayName: String(p.Name || '').trim(),
+                  driverName: String(p.DriverName || '').trim(),
+                  portName: String(p.PortName || '').trim(),
+                }))
+                .filter((p) => p.name)
+            );
+          } catch {
+            resolve([]);
+          }
+        }
+      );
+    });
+  }
+
+  app.get('/api/print/printers', async (req, res) => {
+    const user = await requireAuthenticatedUser(req, res);
+    if (!user) return;
+    if (process.platform !== 'win32') {
+      res.json({ ok: true, available: false, platform: process.platform, printers: [], autoSelected: null });
+      return;
+    }
+    const printers = await listWindowsPrintersSafe();
+    const thermalRegex = /postek|tsc|xprinter|zebra|gainscha|argox|bixolon|label|thermal|barcode/i;
+    const auto =
+      printers.find((p) => /postek/i.test(p.name) || /postek/i.test(p.driverName)) ||
+      printers.find((p) => thermalRegex.test(p.name) || thermalRegex.test(p.driverName)) ||
+      printers[0] ||
+      null;
+    res.json({
+      ok: true,
+      available: printers.length > 0,
+      platform: process.platform,
+      printers,
+      autoSelected: auto ? auto.name : null,
+    });
+  });
+
+  app.post('/api/print/label-direct', async (req, res) => {
+    const user = await requireAuthenticatedUser(req, res);
+    if (!user) return;
+    if (process.platform !== 'win32') {
+      res.status(400).json({
+        ok: false,
+        available: false,
+        error: 'چاپ مستقیم به پورت USB فقط روی سرور ویندوز فعال است.',
+      });
+      return;
+    }
+    const { rowsPngDataUrls, widthMm, heightMm, printerName } = req.body || {};
+    if (!Array.isArray(rowsPngDataUrls) || rowsPngDataUrls.length === 0 || rowsPngDataUrls.length > 200) {
+      res.status(400).json({ ok: false, error: 'لیست تصاویر لیبل نامعتبر است.' });
+      return;
+    }
+    const safeW = Math.max(15, Math.min(250, Number(widthMm) || 103));
+    const safeH = Math.max(10, Math.min(350, Number(heightMm) || 20));
+
+    const printers = await listWindowsPrintersSafe();
+    if (printers.length === 0) {
+      res.status(404).json({ ok: false, error: 'هیچ پرینتری در ویندوز سرور شناسایی نشد.' });
+      return;
+    }
+    const thermalRegex = /postek|tsc|xprinter|zebra|gainscha|argox|bixolon|label|thermal|barcode/i;
+    const requested = String(printerName || '').trim();
+    const matched =
+      (requested && printers.find((p) => p.name === requested)) ||
+      printers.find((p) => /postek/i.test(p.name) || /postek/i.test(p.driverName)) ||
+      printers.find((p) => thermalRegex.test(p.name) || thermalRegex.test(p.driverName)) ||
+      printers[0];
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meh-lbl-'));
+    try {
+      const files = [];
+      for (let i = 0; i < rowsPngDataUrls.length; i += 1) {
+        const raw = String(rowsPngDataUrls[i] || '');
+        if (!raw.startsWith('data:image/png;base64,')) {
+          throw new Error('فرمت تصویر لیبل باید PNG باشد.');
+        }
+        const b64 = raw.slice('data:image/png;base64,'.length);
+        const buf = Buffer.from(b64, 'base64');
+        if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
+          throw new Error('حجم تصویر لیبل نامعتبر است.');
+        }
+        const filePath = path.join(tempDir, `row_${String(i + 1).padStart(3, '0')}.png`);
+        fs.writeFileSync(filePath, buf);
+        files.push(filePath);
+      }
+
+      const wHundredths = Math.max(50, Math.round((safeW / 25.4) * 100));
+      const hHundredths = Math.max(30, Math.round((safeH / 25.4) * 100));
+      const printerJson = JSON.stringify(matched.name);
+      const filesJson = JSON.stringify(files);
+      const psScript = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$files = ${filesJson} | ConvertFrom-Json
+$printerName = ${printerJson} | ConvertFrom-Json
+$idx = 0
+$pd = New-Object System.Drawing.Printing.PrintDocument
+$pd.PrinterSettings.PrinterName = $printerName
+$pd.OriginAtMargins = $false
+$pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
+$pd.DefaultPageSettings.Landscape = $false
+$pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize('MehLabel', ${wHundredths}, ${hHundredths})
+$pd.add_PrintPage({
+  param($sender, $e)
+  $img = [System.Drawing.Image]::FromFile($files[$script:idx])
+  try {
+    $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+    $e.Graphics.DrawImage($img, 0, 0, ${wHundredths}, ${hHundredths})
+  } finally {
+    $img.Dispose()
+  }
+  $script:idx++
+  $e.HasMorePages = ($script:idx -lt $files.Count)
+})
+$pd.Print()
+`;
+      await new Promise((resolve, reject) => {
+        execFile(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(psScript, 'utf16le').toString('base64')],
+          { windowsHide: true, timeout: 25000 },
+          (err, _stdout, stderr) => {
+            if (err) reject(new Error(String(stderr || err.message || 'print_error')));
+            else resolve();
+          }
+        );
+      });
+
+      res.json({ ok: true, printerName: matched.name, pagesPrinted: files.length });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err?.message || 'خطا در چاپ مستقیم روی پرینتر' });
+    } finally {
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup error
+      }
     }
   });
 

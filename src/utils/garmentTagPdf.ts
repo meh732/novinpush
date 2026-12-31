@@ -379,3 +379,270 @@ export async function exportGarmentTagsExactPdf(
   pdf.save(outName);
   return true;
 }
+
+function drawBarcodeOntoCanvas(
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  xPx: number,
+  yPx: number,
+  maxWidthPx: number,
+  heightPx: number
+): boolean {
+  const clean = (value || '').trim();
+  if (!clean || typeof document === 'undefined') return false;
+  try {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    JsBarcode(svg, clean, {
+      format: 'CODE128',
+      width: 1,
+      height: 100,
+      displayValue: false,
+      margin: 0,
+      background: 'transparent',
+      lineColor: '#000000',
+    });
+    const viewBoxAttr = svg.getAttribute('viewBox') || '';
+    const vbParts = viewBoxAttr.split(/\s+/).map(Number);
+    const totalW =
+      vbParts.length === 4 && vbParts[2] > 0
+        ? vbParts[2]
+        : Number(svg.getAttribute('width')) || 0;
+    if (totalW <= 0) return false;
+    const rects = Array.from(svg.querySelectorAll('rect'));
+    if (rects.length === 0) return false;
+    const scaleX = maxWidthPx / totalW;
+    ctx.fillStyle = '#000000';
+    for (const r of rects) {
+      const rx = Number(r.getAttribute('x')) || 0;
+      const rw = Number(r.getAttribute('width')) || 0;
+      if (rw <= 0 || rw >= totalW * 0.99) continue;
+      ctx.fillRect(
+        Math.round(xPx + rx * scaleX),
+        Math.round(yPx),
+        Math.max(1, Math.round(rw * scaleX)),
+        Math.round(heightPx)
+      );
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function drawTextOntoCanvas(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  opts: {
+    xPx: number;
+    yPx: number;
+    widthPx: number;
+    heightPx: number;
+    fontPx: number;
+    fontWeight?: string;
+    fontFamily?: string;
+    color?: string;
+    align?: CanvasTextAlign;
+    direction?: 'rtl' | 'ltr';
+  }
+): void {
+  const clean = (text || '').trim();
+  if (!clean) return;
+  ctx.save();
+  ctx.direction = opts.direction || 'rtl';
+  ctx.fillStyle = opts.color || '#000000';
+  ctx.textBaseline = 'middle';
+  const weight = opts.fontWeight || '700';
+  const family = opts.fontFamily || "'Vazirmatn', 'Tahoma', sans-serif";
+  let activeFontPx = opts.fontPx;
+  ctx.font = `${weight} ${activeFontPx}px ${family}`;
+  const maxW = Math.max(8, opts.widthPx - 2);
+  let measured = ctx.measureText(clean).width;
+  while (measured > maxW && activeFontPx > opts.fontPx * 0.6) {
+    activeFontPx -= 0.6;
+    ctx.font = `${weight} ${activeFontPx}px ${family}`;
+    measured = ctx.measureText(clean).width;
+  }
+  const align = opts.align || 'center';
+  ctx.textAlign = align;
+  let drawX = opts.xPx + opts.widthPx / 2;
+  if (align === 'left') drawX = opts.xPx + 1;
+  if (align === 'right') drawX = opts.xPx + opts.widthPx - 1;
+  ctx.fillText(clean, drawX, opts.yPx + opts.heightPx / 2 + 0.5, maxW);
+  ctx.restore();
+}
+
+/**
+ * Renders each thermal sticker row as a crisp 203-DPI (8 px/mm) PNG data URL
+ * strictly aligned to (0, 0) for direct Windows Print Spooler output.
+ */
+export async function renderGarmentTagRowsPngDataUrls(
+  options: ExactTagPdfOptions
+): Promise<string[]> {
+  const {
+    tags,
+    storeTitle,
+    currency,
+    colsPerRow,
+    labelWidthMm,
+    labelHeightMm,
+    gapXMm,
+    gapYMm,
+    marginXMm,
+    offsetXMm,
+    offsetYMm,
+    showStoreName,
+    showPrice,
+    showCode,
+    formatPrice,
+  } = options;
+
+  if (!tags || tags.length === 0 || typeof document === 'undefined') return [];
+
+  if (document.fonts?.ready) {
+    try {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
+    } catch {
+      // proceed
+    }
+  }
+
+  // 203 DPI thermal head density (~8 px/mm)
+  const pxPerMm = 8;
+  const safeCols = Math.max(1, Math.min(4, Math.round(colsPerRow) || 3));
+  const totalRollWidthMm = Number(
+    (safeCols * labelWidthMm + Math.max(0, safeCols - 1) * gapXMm + marginXMm * 2).toFixed(1)
+  );
+  const rowPageHeightMm = Number((labelHeightMm + Math.max(0, gapYMm)).toFixed(1));
+  const canvasW = Math.max(80, Math.round(totalRollWidthMm * pxPerMm));
+  const canvasH = Math.max(40, Math.round(rowPageHeightMm * pxPerMm));
+  const isCompact = labelHeightMm <= 24;
+
+  const rows: ExactTagPdfItem[][] = [];
+  for (let i = 0; i < tags.length; i += safeCols) {
+    rows.push(tags.slice(i, i + safeCols));
+  }
+
+  return rows.map((row) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    row.forEach((tag, cIdx) => {
+      const cellX = (marginXMm + offsetXMm + cIdx * (labelWidthMm + gapXMm)) * pxPerMm;
+      const cellY = offsetYMm * pxPerMm;
+      const padX = (isCompact ? Math.max(1.8, labelWidthMm * 0.065) : Math.max(2.2, labelWidthMm * 0.06)) * pxPerMm;
+      const padY = (isCompact ? 0.9 : 1.3) * pxPerMm;
+      const innerX = cellX + padX;
+      const innerY = cellY + padY;
+      const innerW = Math.max(12 * pxPerMm, labelWidthMm * pxPerMm - padX * 2);
+      const innerH = Math.max(10 * pxPerMm, labelHeightMm * pxPerMm - padY * 2);
+
+      const showSecondary = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+      const gap = (isCompact ? 0.3 : 0.45) * pxPerMm;
+      const storeH = showStoreName ? (isCompact ? 2.0 : 2.6) * pxPerMm : 0;
+      const titleH = (isCompact ? 2.4 : 3.2) * pxPerMm;
+      const codeNumH = showCode ? (isCompact ? 2.0 : 2.5) * pxPerMm : 0;
+      const footerH = showPrice || showSecondary ? (isCompact ? 2.3 : 3.1) * pxPerMm : 0;
+      const visibleBlocks =
+        (showStoreName ? 1 : 0) + 1 + 1 + (showCode ? 1 : 0) + (showPrice || showSecondary ? 1 : 0);
+      const reservedH = storeH + titleH + codeNumH + footerH + Math.max(0, visibleBlocks - 1) * gap;
+      const barcodeH = Math.max(4.5 * pxPerMm, Math.min((isCompact ? 11 : 16) * pxPerMm, innerH - reservedH));
+      let cursorY = innerY + Math.max(0, (innerH - (reservedH + barcodeH)) / 2);
+
+      if (showStoreName && storeTitle.trim()) {
+        drawTextOntoCanvas(ctx, storeTitle, {
+          xPx: innerX,
+          yPx: cursorY,
+          widthPx: innerW,
+          heightPx: storeH,
+          fontPx: (isCompact ? 1.65 : 2.2) * pxPerMm,
+          fontWeight: '700',
+          color: '#222222',
+        });
+        cursorY += storeH + gap;
+      }
+
+      if (tag.title.trim()) {
+        drawTextOntoCanvas(ctx, tag.title, {
+          xPx: innerX,
+          yPx: cursorY,
+          widthPx: innerW,
+          heightPx: titleH,
+          fontPx: (isCompact ? 1.95 : 2.6) * pxPerMm,
+          fontWeight: '800',
+          color: '#000000',
+        });
+        cursorY += titleH + gap;
+      }
+
+      drawBarcodeOntoCanvas(ctx, tag.barcode, innerX, cursorY, innerW, barcodeH);
+      cursorY += barcodeH + gap;
+
+      if (showCode && tag.barcode.trim()) {
+        drawTextOntoCanvas(ctx, tag.barcode.trim(), {
+          xPx: innerX,
+          yPx: cursorY,
+          widthPx: innerW,
+          heightPx: codeNumH,
+          fontPx: (isCompact ? 1.75 : 2.2) * pxPerMm,
+          fontWeight: '700',
+          fontFamily: 'monospace',
+          color: '#000000',
+          direction: 'ltr',
+        });
+        cursorY += codeNumH + gap;
+      }
+
+      if (showPrice || showSecondary) {
+        const priceText = showPrice ? formatPrice(tag.salePrice, currency) : '';
+        if (showPrice && showSecondary) {
+          drawTextOntoCanvas(ctx, tag.code, {
+            xPx: innerX,
+            yPx: cursorY,
+            widthPx: innerW * 0.36,
+            heightPx: footerH,
+            fontPx: (isCompact ? 1.5 : 2.0) * pxPerMm,
+            fontWeight: '700',
+            fontFamily: 'monospace',
+            color: '#222222',
+            align: 'left',
+            direction: 'ltr',
+          });
+          drawTextOntoCanvas(ctx, priceText, {
+            xPx: innerX + innerW * 0.38,
+            yPx: cursorY,
+            widthPx: innerW * 0.62,
+            heightPx: footerH,
+            fontPx: (isCompact ? 1.9 : 2.5) * pxPerMm,
+            fontWeight: '800',
+            color: '#000000',
+            align: 'right',
+            direction: 'rtl',
+          });
+        } else {
+          drawTextOntoCanvas(ctx, showPrice ? priceText : tag.code, {
+            xPx: innerX,
+            yPx: cursorY,
+            widthPx: innerW,
+            heightPx: footerH,
+            fontPx: (isCompact ? 2.0 : 2.6) * pxPerMm,
+            fontWeight: '800',
+            fontFamily: showPrice ? "'Vazirmatn', 'Tahoma', sans-serif" : 'monospace',
+            color: '#000000',
+            direction: showPrice ? 'rtl' : 'ltr',
+          });
+        }
+      }
+    });
+
+    return canvas.toDataURL('image/png');
+  }).filter(Boolean);
+}

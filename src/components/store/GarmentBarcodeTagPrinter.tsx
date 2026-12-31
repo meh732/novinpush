@@ -12,7 +12,13 @@ import {
   escapePrintHtml,
   resolveTagPrintSettings,
 } from '../../utils/garmentTagPresets';
-import { exportGarmentTagsExactPdf } from '../../utils/garmentTagPdf';
+import {
+  exportGarmentTagsExactPdf,
+  renderGarmentTagRowsPngDataUrls,
+} from '../../utils/garmentTagPdf';
+import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
+import { getApiUrl } from '../../utils/apiConfig';
+import { getAuthHeaders } from '../../utils/authSessionStore';
 import {
   Printer,
   Search,
@@ -26,6 +32,7 @@ import {
   Save,
   X,
   FileDown,
+  Wand2,
 } from 'lucide-react';
 
 export interface TagPrintQueueItem {
@@ -157,6 +164,44 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const [showCode, setShowCode] = useState<boolean>(resolvedInit.showCode);
   const [notice, setNotice] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isDirectPrinting, setIsDirectPrinting] = useState(false);
+  const [directPrinter, setDirectPrinter] = useState<{
+    mode: 'electron' | 'server_win32' | 'browser';
+    name?: string;
+  }>({ mode: 'browser' });
+
+  useEffect(() => {
+    let cancelled = false;
+    const detectPrinter = async () => {
+      try {
+        if (window.electronAPI?.listPrinters && window.electronAPI?.printLabelSilent) {
+          const res = await window.electronAPI.listPrinters();
+          if (!cancelled && res?.ok && res.autoSelected) {
+            setDirectPrinter({ mode: 'electron', name: res.autoSelected });
+            return;
+          }
+        }
+      } catch {
+        // fall through to server spooler check
+      }
+      try {
+        const res = await fetch(getApiUrl('/api/print/printers'), {
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data?.ok && data.available && data.autoSelected) {
+          setDirectPrinter({ mode: 'server_win32', name: data.autoSelected });
+        }
+      } catch {
+        // browser/PWA fallback mode
+      }
+    };
+    void detectPrinter();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [queue, setQueue] = useState<TagPrintQueueItem[]>(() => {
     if (initialItems && initialItems.length > 0) {
@@ -389,9 +434,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     `;
   };
 
-  const printTagsViaIframe = (tagsToPrint: ExpandedTagEntry[]) => {
-    if (tagsToPrint.length === 0) return;
-
+  const buildPrintableHtml = (tagsToPrint: ExpandedTagEntry[]) => {
     const rowsToPrint: ExpandedTagEntry[][] = [];
     for (let i = 0; i < tagsToPrint.length; i += safeCols) {
       rowsToPrint.push(tagsToPrint.slice(i, i + safeCols));
@@ -412,7 +455,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
           .map((row) => `<div class="tag-row">${row.map((tag) => buildTagCardHtml(tag)).join('')}</div>`)
           .join('');
 
-    const html = `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
@@ -572,16 +615,22 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
 </head>
 <body>${bodyHtml}</body>
 </html>`;
+  };
+
+  const printTagsViaIframe = (tagsToPrint: ExpandedTagEntry[]) => {
+    if (tagsToPrint.length === 0) return;
+    const html = buildPrintableHtml(tagsToPrint);
 
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.position = 'fixed';
-    iframe.style.right = '-9999px';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = spec.isA4 ? '210mm' : `${Math.max(110, totalRollWidthMm)}mm`;
+    iframe.style.height = spec.isA4 ? '297mm' : `${Math.max(40, rowPageHeightMm * 2)}mm`;
     iframe.style.border = '0';
-    iframe.style.opacity = '0';
+    iframe.style.visibility = 'hidden';
+    iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
@@ -624,6 +673,84 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
   };
 
+  const printTagsSmart = async (tagsToPrint: ExpandedTagEntry[]) => {
+    if (tagsToPrint.length === 0 || isDirectPrinting) return;
+
+    // 1. Electron silent direct print (zero dialog, zero headers, exact mm size)
+    if (directPrinter.mode === 'electron' && window.electronAPI?.printLabelSilent) {
+      setIsDirectPrinting(true);
+      try {
+        const res = await window.electronAPI.printLabelSilent({
+          html: buildPrintableHtml(tagsToPrint),
+          widthMm: spec.isA4 ? 210 : totalRollWidthMm,
+          heightMm: spec.isA4 ? 297 : rowPageHeightMm,
+          printerName: directPrinter.name,
+        });
+        if (res?.ok) {
+          setNotice(`ارسال مستقیم و بی‌وقفه به «${res.printerName || directPrinter.name || 'پرینتر'}» انجام شد.`);
+          setTimeout(() => setNotice(null), 4000);
+          return;
+        }
+      } catch {
+        // fallback below
+      } finally {
+        setIsDirectPrinting(false);
+      }
+    }
+
+    // 2. Local Windows Server Spooler direct print (zero dialog, zero headers, strictly Row 1)
+    if (!spec.isA4 && directPrinter.mode === 'server_win32') {
+      setIsDirectPrinting(true);
+      try {
+        const rowsPngDataUrls = await renderGarmentTagRowsPngDataUrls({
+          tags: tagsToPrint,
+          storeTitle,
+          currency,
+          isA4: false,
+          colsPerRow: safeCols,
+          labelWidthMm,
+          labelHeightMm,
+          gapXMm,
+          gapYMm,
+          marginXMm,
+          offsetXMm,
+          offsetYMm,
+          showStoreName,
+          showPrice,
+          showCode,
+          formatPrice: formatCurrency,
+        });
+        if (rowsPngDataUrls.length > 0) {
+          const resp = await fetch(getApiUrl('/api/print/label-direct'), {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              rowsPngDataUrls,
+              widthMm: totalRollWidthMm,
+              heightMm: rowPageHeightMm,
+              printerName: directPrinter.name,
+            }),
+          });
+          const data = await resp.json().catch(() => null);
+          if (resp.ok && data?.ok) {
+            setNotice(
+              `چاپ مستقیم (${toPersianDigits(rowsPngDataUrls.length)} ردیف) روی «${data.printerName || directPrinter.name || 'پرینتر'}» از ردیف اول ارسال شد.`
+            );
+            setTimeout(() => setNotice(null), 4500);
+            return;
+          }
+        }
+      } catch {
+        // fallback to browser iframe print
+      } finally {
+        setIsDirectPrinting(false);
+      }
+    }
+
+    // 3. Browser / Remote Windows PWA fallback
+    printTagsViaIframe(tagsToPrint);
+  };
+
   const getSampleRowTags = (): ExpandedTagEntry[] =>
     expandedTags.length > 0
       ? expandedTags.slice(0, safeCols)
@@ -637,11 +764,23 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
 
   const handlePrint = () => {
     if (totalTagsCount === 0) return;
-    printTagsViaIframe(expandedTags);
+    void printTagsSmart(expandedTags);
   };
 
   const handlePrintTestRow = () => {
-    printTagsViaIframe(getSampleRowTags());
+    void printTagsSmart(getSampleRowTags());
+  };
+
+  const handleDownloadAutoSetup = () => {
+    downloadWindowsPostekAutoSetupBat({
+      widthMm: spec.isA4 ? 210 : totalRollWidthMm,
+      heightMm: spec.isA4 ? 297 : rowPageHeightMm,
+      printerHint: 'POSTEK',
+    });
+    setNotice(
+      `فایل تنظیم خودکار (${toPersianDigits(totalRollWidthMm)}×${toPersianDigits(rowPageHeightMm)}mm) دانلود شد. روی آن دوبار کلیک کنید تا پرینتر POSTEK و تنظیمات چاپ Chrome/Edge/PWA برای همیشه خودکار قفل شوند.`
+    );
+    setTimeout(() => setNotice(null), 7000);
   };
 
   const handleExportPdf = async (tagsToExport: ExpandedTagEntry[], isTest = false) => {
@@ -749,14 +888,37 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         </div>
       </div>
 
-      {/* Compact Chrome & POSTEK Alignment Guidance */}
-      <div className="px-3.5 py-2 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <span className="leading-relaxed">
-          برای حذف کامل آدرس سایت و تاریخ و چاپ دقیق روی <strong className="text-[#171717]">اولین ردیف</strong>: از دکمه <strong className="text-[#0F5C52]">PDF دقیق (بدون هدر)</strong> استفاده کنید و در پنجره چاپ <strong className="text-[#171717]">Actual size (100%)</strong> بزنید؛ یا در چاپ مستقیم، گزینه <strong className="text-[#171717]">Headers and footers</strong> را خاموش، <strong className="text-[#171717]">Margins</strong> را روی <strong className="text-[#171717]">None</strong> و اندازه کاغذ درایور <strong className="text-[#171717]">POSTEK</strong> را روی <strong className="text-[#171717]" dir="ltr">{totalRollWidthMm}×{rowPageHeightMm}mm</strong> قرار دهید.
-        </span>
-        <span className="font-mono text-[#0F5C52] font-bold tabular-nums shrink-0" dir="ltr">
-          {spec.isA4 ? 'A4 Portrait' : `${totalRollWidthMm}mm × ${rowPageHeightMm}mm`}
-        </span>
+      {/* Compact Auto-Setup & Direct Printer Status Strip */}
+      <div className="px-3.5 py-2.5 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="space-y-0.5 leading-relaxed">
+          {directPrinter.mode !== 'browser' ? (
+            <div className="text-[#0F5C52] font-bold flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                چاپ مستقیم خودکار فعال است: <span dir="ltr" className="font-mono">{directPrinter.name}</span> (بدون هدر، بدون پنجره چاپ، دقیقاً از ردیف اول)
+              </span>
+            </div>
+          ) : (
+            <span>
+              در حالت <strong className="text-[#171717]">PWA ویندوز / مرورگر</strong>، برای اینکه ابعاد <strong className="text-[#171717]" dir="ltr">{totalRollWidthMm}×{rowPageHeightMm}mm</strong>، حذف هدر/آدرس سایت و چاپ روی <strong className="text-[#171717]">ردیف اول</strong> برای همیشه خودکار تنظیم شوند، یک‌بار فایل <strong className="text-[#0F5C52]">تنظیم خودکار POSTEK و PWA</strong> را اجرا کنید (بدون نیاز به اینترنت).
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {!spec.isA4 && (
+            <button
+              type="button"
+              onClick={handleDownloadAutoSetup}
+              className="px-3 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition whitespace-nowrap"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>تنظیم خودکار POSTEK و PWA</span>
+            </button>
+          )}
+          <span className="font-mono text-[#0F5C52] font-bold tabular-nums" dir="ltr">
+            {spec.isA4 ? 'A4 Portrait' : `${totalRollWidthMm}×${rowPageHeightMm}mm`}
+          </span>
+        </div>
       </div>
 
       {/* Collapsible Millimeter Roll Calibration Panel */}

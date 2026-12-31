@@ -35,7 +35,8 @@ import {
   Trash2,
   Users,
   X,
-  Tag
+  Tag,
+  Wand2,
 } from 'lucide-react';
 import { BackupManagerModal } from '../backup/BackupManagerModal';
 import { YearEndClosingModal } from '../yearEnd/YearEndClosingModal';
@@ -47,6 +48,9 @@ import { useAuth } from '../../context/AuthContext';
 import type { ElectronServerStatus } from '../../vite-env';
 import type { BotGroupChannel } from '../../types/accounting';
 import { joinAdminSlots, splitAdminSlots } from '../../utils/botBackupService';
+import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
+import { getApiUrl } from '../../utils/apiConfig';
+import { getAuthHeaders } from '../../utils/authSessionStore';
 import {
   GARMENT_TAG_LAYOUT_SPECS,
   TagLayoutMode,
@@ -247,6 +251,14 @@ export const SettingsView: React.FC = () => {
   );
   const [isSendingBotTest, setIsSendingBotTest] = useState(false);
   const [botTestResults, setBotTestResults] = useState<Array<{ platform: string; targetChatId: string; groupName?: string; success: boolean; message?: string }> | null>(null);
+  const [platformTesting, setPlatformTesting] = useState<{ telegram: boolean; bale: boolean }>({
+    telegram: false,
+    bale: false,
+  });
+  const [platformTestStatus, setPlatformTestStatus] = useState<{
+    telegram?: { ok: boolean; text: string };
+    bale?: { ok: boolean; text: string };
+  }>({});
 
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
@@ -460,17 +472,18 @@ export const SettingsView: React.FC = () => {
     setIsSendingBotTest(true);
     setBotTestResults(null);
     try {
-      // Save latest settings first
+      const freshConfig = buildBotBackupPayload();
+      // Save latest settings AND pass freshConfig directly so there is zero React state race condition
       updateSettings({
-        botBackup: buildBotBackupPayload(),
+        botBackup: freshConfig,
       });
 
-      const res = await triggerBotBackupNow();
+      const res = await triggerBotBackupNow(freshConfig);
       setBotTestResults(res);
     } catch (err: any) {
       setBotTestResults([
         {
-          platform: 'telegram',
+          platform: 'bale',
           targetChatId: '-',
           success: false,
           message: err?.message || 'خطا در ارسال پشتیبان به ربات',
@@ -478,6 +491,56 @@ export const SettingsView: React.FC = () => {
       ]);
     } finally {
       setIsSendingBotTest(false);
+    }
+  };
+
+  const handleTestBotPlatform = async (platform: 'telegram' | 'bale') => {
+    setPlatformTesting((prev) => ({ ...prev, [platform]: true }));
+    setPlatformTestStatus((prev) => ({ ...prev, [platform]: undefined }));
+    const rawToken = platform === 'bale' ? baleBotToken : telegramBotToken;
+    const firstChatId =
+      platform === 'bale'
+        ? baleAdminSlots.find((s) => s.trim()) || ''
+        : telegramAdminSlots.find((s) => s.trim()) || '';
+
+    try {
+      const res = await fetch(getApiUrl('/api/bot/test-connection'), {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          platform,
+          botToken: rawToken,
+          chatId: firstChatId.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setPlatformTestStatus((prev) => ({
+          ...prev,
+          [platform]: {
+            ok: true,
+            text: data.description || `اتصال به ربات ${platform === 'bale' ? 'بله' : 'تلگرام'} با موفقیت برقرار شد.`,
+          },
+        }));
+      } else {
+        setPlatformTestStatus((prev) => ({
+          ...prev,
+          [platform]: {
+            ok: false,
+            text: data?.description || 'خطا در ارتباط با سرور پیام‌رسان.',
+          },
+        }));
+      }
+    } catch (err: any) {
+      setPlatformTestStatus((prev) => ({
+        ...prev,
+        [platform]: {
+          ok: false,
+          text: err?.message || 'خطای شبکه در ارتباط با سرور برنامه.',
+        },
+      }));
+    } finally {
+      setPlatformTesting((prev) => ({ ...prev, [platform]: false }));
     }
   };
 
@@ -1096,12 +1159,29 @@ export const SettingsView: React.FC = () => {
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#5C5C57] leading-relaxed">
-                این ابعاد به‌صورت خودکار در تمام پنجره‌های چاپ لیبل بارکد بارگذاری می‌شوند. در پنجره پرینت مرورگر، گزینه{' '}
-                <strong className="text-[#171717]">Headers and footers</strong> را خاموش،{' '}
-                <strong className="text-[#171717]">Margins</strong> را روی <strong className="text-[#171717]">None</strong> و{' '}
-                <strong className="text-[#171717]">Scale</strong> را روی <strong className="text-[#171717]">100%</strong> قرار دهید تا فقط خود لیبل چاپ شود.
-              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white border border-[#C6E2DC]">
+                <p className="text-[11px] text-[#5C5C57] leading-relaxed">
+                  برای تنظیم خودکار ابعاد <strong className="text-[#171717]" dir="ltr">{computeTagRollWidthMm(tagColsPerRow, tagWidthMm, tagGapXMm, tagMarginXMm)}×{Number((tagHeightMm + Math.max(0, tagGapYMm)).toFixed(1))}mm</strong> روی درایور <strong className="text-[#171717]">POSTEK</strong>، خاموش کردن همیشگی هدر/آدرس سایت و قفل کردن چاپ روی ردیف اول در <strong className="text-[#171717]">Chrome / Edge / PWA ویندوز</strong>، یک‌بار فایل زیر را دانلود و اجرا کنید:
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadWindowsPostekAutoSetupBat({
+                      widthMm: GARMENT_TAG_LAYOUT_SPECS[tagPresetMode]?.isA4
+                        ? 210
+                        : computeTagRollWidthMm(tagColsPerRow, tagWidthMm, tagGapXMm, tagMarginXMm),
+                      heightMm: GARMENT_TAG_LAYOUT_SPECS[tagPresetMode]?.isA4
+                        ? 297
+                        : Number((tagHeightMm + Math.max(0, tagGapYMm)).toFixed(1)),
+                      printerHint: 'POSTEK',
+                    })
+                  }
+                  className="px-3.5 py-2 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>تنظیم خودکار POSTEK و PWA ویندوز (۱ کلیک)</span>
+                </button>
+              </div>
             </div>
           </div>
           )}
@@ -1427,6 +1507,33 @@ export const SettingsView: React.FC = () => {
                         className="ledger-input disabled:bg-[#F7F7F5] font-mono text-left text-xs"
                       />
                     </div>
+
+                    <div className="pt-2 border-t border-[#EFEFEA] flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!telegramEnabled || platformTesting.telegram}
+                        onClick={() => void handleTestBotPlatform('telegram')}
+                        className="w-full py-2 px-3 rounded-lg bg-[#ECF5F3] hover:bg-[#DCEEE9] disabled:opacity-50 border border-[#C6E2DC] text-[#0F5C52] text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                      >
+                        {platformTesting.telegram ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Radio className="w-3.5 h-3.5" />
+                        )}
+                        <span>تست اتصال و ارسال پیام تستی تلگرام</span>
+                      </button>
+                      {platformTestStatus.telegram && (
+                        <div
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium ${
+                            platformTestStatus.telegram.ok
+                              ? 'bg-[#ECF5F3] text-[#0F5C52]'
+                              : 'bg-[#FEF2F2] text-[#B91C1C]'
+                          }`}
+                        >
+                          {platformTestStatus.telegram.text}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1533,6 +1640,33 @@ export const SettingsView: React.FC = () => {
                         disabled={!baleEnabled}
                         className="ledger-input disabled:bg-[#F7F7F5] font-mono text-left text-xs"
                       />
+                    </div>
+
+                    <div className="pt-2 border-t border-[#EFEFEA] flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!baleEnabled || platformTesting.bale}
+                        onClick={() => void handleTestBotPlatform('bale')}
+                        className="w-full py-2 px-3 rounded-lg bg-[#ECF5F3] hover:bg-[#DCEEE9] disabled:opacity-50 border border-[#C6E2DC] text-[#0F5C52] text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                      >
+                        {platformTesting.bale ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Radio className="w-3.5 h-3.5" />
+                        )}
+                        <span>تست اتصال و ارسال پیام تستی بله</span>
+                      </button>
+                      {platformTestStatus.bale && (
+                        <div
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium ${
+                            platformTestStatus.bale.ok
+                              ? 'bg-[#ECF5F3] text-[#0F5C52]'
+                              : 'bg-[#FEF2F2] text-[#B91C1C]'
+                          }`}
+                        >
+                          {platformTestStatus.bale.text}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

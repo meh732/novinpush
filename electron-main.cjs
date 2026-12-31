@@ -528,6 +528,105 @@ function registerIpcHandlers() {
     buildAppMenuAndTray();
     return getCurrentStatusPayload();
   });
+
+  ipcMain.handle('electron:list-printers', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return { ok: false, printers: [], autoSelected: null };
+    }
+    try {
+      const printers = await mainWindow.webContents.getPrintersAsync();
+      const normalized = (printers || []).map((p) => ({
+        name: String(p.name || ''),
+        displayName: String(p.displayName || p.name || ''),
+        isDefault: Boolean(p.isDefault),
+        status: Number(p.status || 0),
+      }));
+      const thermalRegex = /postek|tsc|xprinter|zebra|gainscha|argox|bixolon|label|thermal|barcode/i;
+      const auto =
+        normalized.find((p) => /postek/i.test(p.name) || /postek/i.test(p.displayName)) ||
+        normalized.find((p) => thermalRegex.test(p.name) || thermalRegex.test(p.displayName)) ||
+        normalized.find((p) => p.isDefault) ||
+        normalized[0] ||
+        null;
+      return { ok: true, printers: normalized, autoSelected: auto ? auto.name : null };
+    } catch (err) {
+      return { ok: false, printers: [], autoSelected: null, error: String(err?.message || err) };
+    }
+  });
+
+  ipcMain.handle('electron:print-label-silent', async (_event, payload = {}) => {
+    const html = String(payload.html || '');
+    const widthMm = Math.max(10, Math.min(250, Number(payload.widthMm) || 103));
+    const heightMm = Math.max(10, Math.min(350, Number(payload.heightMm) || 20));
+    const requestedName = String(payload.printerName || '').trim();
+    if (!html) {
+      return { ok: false, error: 'محتوای چاپ خالی است.' };
+    }
+
+    let deviceName = requestedName;
+    if (!deviceName && mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        const printers = await mainWindow.webContents.getPrintersAsync();
+        const thermalRegex = /postek|tsc|xprinter|zebra|gainscha|argox|bixolon|label|thermal|barcode/i;
+        const found =
+          printers.find((p) => /postek/i.test(p.name) || /postek/i.test(p.displayName)) ||
+          printers.find((p) => thermalRegex.test(p.name) || thermalRegex.test(p.displayName)) ||
+          printers.find((p) => p.isDefault);
+        if (found) deviceName = found.name;
+      } catch {
+        // Fallback to OS default
+      }
+    }
+
+    const tempHtmlPath = path.join(os.tmpdir(), `meh-label-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+    let printWin = null;
+    try {
+      fs.writeFileSync(tempHtmlPath, html, 'utf-8');
+      printWin = new BrowserWindow({
+        show: false,
+        width: 800,
+        height: 400,
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      });
+      await printWin.loadFile(tempHtmlPath);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+
+      const result = await new Promise((resolve) => {
+        printWin.webContents.print(
+          {
+            silent: true,
+            printBackground: true,
+            deviceName: deviceName || undefined,
+            margins: { marginType: 'none' },
+            pageSize: {
+              width: Math.round(widthMm * 1000),
+              height: Math.round(heightMm * 1000),
+            },
+          },
+          (success, failureReason) => {
+            resolve({ ok: Boolean(success), error: success ? undefined : String(failureReason || 'print_failed') });
+          }
+        );
+      });
+
+      return { ...result, printerName: deviceName || 'پیش‌فرض ویندوز' };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err) };
+    } finally {
+      if (printWin && !printWin.isDestroyed()) {
+        printWin.destroy();
+      }
+      try {
+        if (fs.existsSync(tempHtmlPath)) fs.unlinkSync(tempHtmlPath);
+      } catch {
+        // ignore temp cleanup failure
+      }
+    }
+  });
 }
 
 async function createMainWindow() {

@@ -11,4 +11,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   connectRemoteServer: (remoteUrl) => ipcRenderer.invoke('electron:connect-remote', remoteUrl),
   openDataDirectory: () => ipcRenderer.invoke('electron:open-data-dir'),
   restartServer: () => ipcRenderer.invoke('electron:restart-server'),
+  listPrinters: () => ipcRenderer.invoke('electron:list-printers'),
+  printLabelSilent: (payload) => ipcRenderer.invoke('electron:print-label-silent', payload),
 });

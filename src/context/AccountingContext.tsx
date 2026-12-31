@@ -400,7 +400,7 @@ interface AccountingContextType {
   exportSnapshotSQL: (snapshot: BackupSnapshot) => void;
   exportSnapshotJSON: (snapshot: BackupSnapshot) => void;
   lastBackupTime: string | null;
-  triggerBotBackupNow: () => Promise<BotSendResult[]>;
+  triggerBotBackupNow: (overrideConfig?: CompanySettings['botBackup']) => Promise<BotSendResult[]>;
 
   // Warehouses (Unlimited Root & Nested Sub-warehouses)
   warehouses: Warehouse[];
@@ -5429,8 +5429,8 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   // Dispatch backup to bots (Telegram / Bale)
-  const triggerBotBackupNow = async (): Promise<BotSendResult[]> => {
-    const config = settings.botBackup;
+  const triggerBotBackupNow = async (overrideConfig?: CompanySettings['botBackup']): Promise<BotSendResult[]> => {
+    const config = overrideConfig || settings.botBackup;
     if (!config) return [];
 
     const payload = generatePostgresSqlDump({

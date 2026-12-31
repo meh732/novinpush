@@ -1934,10 +1934,164 @@ class UnifiedPostgresEngine {
     return res.rows;
   }
 
+  _normalizeBotToken(raw) {
+    return String(raw || '')
+      .trim()
+      .replace(/^["']+|["']+$/g, '')
+      .replace(/^bot(?=\d+:)/i, '')
+      .trim();
+  }
+
+  _normalizeBotChatId(raw) {
+    return String(raw || '')
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+      .trim();
+  }
+
+  async _fetchBotApi(url, options = {}, redirectCount = 0) {
+    const allowedHosts = new Set(['tapi.bale.ai', 'api.telegram.org']);
+    const parsedUrl = new URL(url);
+    if (!allowedHosts.has(parsedUrl.hostname)) {
+      throw new Error(`دامنه نامعتبر برای ربات: ${parsedUrl.hostname}`);
+    }
+    const response = await fetch(url, {
+      ...options,
+      redirect: 'manual',
+    });
+    if (
+      [301, 302, 303, 307, 308].includes(response.status) &&
+      redirectCount < 2
+    ) {
+      const loc = response.headers.get('location');
+      if (loc) {
+        const nextUrl = new URL(loc, url);
+        if (nextUrl.protocol === 'https:' && allowedHosts.has(nextUrl.hostname)) {
+          return this._fetchBotApi(nextUrl.toString(), options, redirectCount + 1);
+        }
+      }
+    }
+    return response;
+  }
+
+  async _parseBotResponse(response, platform) {
+    const rawText = await response.text().catch(() => '');
+    let data = null;
+    if (rawText) {
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = null;
+      }
+    }
+    if (data && typeof data === 'object') {
+      if (data.ok === false && !data.description) {
+        data.description = `خطای ${platform === 'bale' ? 'بله' : 'تلگرام'} (HTTP ${response.status})`;
+      }
+      if (data.ok === false && data.error_code === 401) {
+        data.description = 'توکن ربات نامعتبر است (Unauthorized - کد ۴۰۱). توکن را دوباره از BotFather بررسی کنید.';
+      }
+      if (data.ok === false && /chat not found|peer|forbidden/i.test(String(data.description || ''))) {
+        data.description = `${data.description} — مطمئن شوید کاربر/ادمین دکمه Start را در ربات زده و شناسه عددی صحیح است.`;
+      }
+      return data;
+    }
+    return {
+      ok: false,
+      error_code: response.status,
+      description: `پاسخ نامعتبر از سرور ${platform === 'bale' ? 'بله' : 'تلگرام'} (HTTP ${response.status})${
+        rawText ? `: ${rawText.replace(/<[^>]+>/g, ' ').trim().slice(0, 140)}` : ''
+      }`,
+    };
+  }
+
+  async testBotConnection({ platform, botToken, chatId }) {
+    const cleanToken = this._normalizeBotToken(botToken);
+    const cleanChatId = this._normalizeBotChatId(chatId);
+    if (!['telegram', 'bale'].includes(platform)) {
+      return { ok: false, description: 'پلتفرم نامعتبر است.' };
+    }
+    if (!cleanToken || !/^[0-9A-Za-z:_-]{10,160}$/.test(cleanToken)) {
+      return { ok: false, description: 'فرمت توکن ربات صحیح نیست.' };
+    }
+    const baseUrl =
+      platform === 'bale'
+        ? `https://tapi.bale.ai/bot${cleanToken}`
+        : `https://api.telegram.org/bot${cleanToken}`;
+    const label = platform === 'bale' ? 'بله' : 'تلگرام';
+
+    try {
+      const meRes = await this._fetchBotApi(`${baseUrl}/getMe`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(15000),
+      });
+      const meData = await this._parseBotResponse(meRes, platform);
+      if (!meData || !meData.ok) {
+        return {
+          ok: false,
+          description: meData?.description || `خطای تایید توکن ربات ${label}`,
+        };
+      }
+      const botUsername = meData.result?.username || '';
+      const botName = meData.result?.first_name || '';
+
+      if (!cleanChatId) {
+        return {
+          ok: true,
+          botUsername,
+          botName,
+          pingSent: false,
+          description: `اتصال به ربات ${label} (${botUsername ? `@${botUsername}` : botName || 'معتبر'}) برقرار است.`,
+        };
+      }
+
+      if (!/^[0-9A-Za-z_@-]{1,64}$/.test(cleanChatId)) {
+        return {
+          ok: false,
+          botUsername,
+          botName,
+          pingSent: false,
+          description: `توکن معتبر است (@${botUsername || botName}) اما شناسه عددی چت نامعتبر است.`,
+        };
+      }
+
+      const pingText = `✅ تست اتصال موفق ربات ${label}\nسامانه حسابداری مِه با موفقیت به این حساب متصل شد.\n⏰ ${new Date().toLocaleString('fa-IR')}`;
+      const pingRes = await this._fetchBotApi(`${baseUrl}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: cleanChatId, text: pingText }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const pingData = await this._parseBotResponse(pingRes, platform);
+      if (!pingData || !pingData.ok) {
+        return {
+          ok: false,
+          botUsername,
+          botName,
+          pingSent: false,
+          description: `توکن معتبر است (@${botUsername || botName}) اما ارسال پیام به شناسه ${cleanChatId} ناموفق بود: ${pingData?.description || 'نامشخص'}`,
+        };
+      }
+
+      return {
+        ok: true,
+        botUsername,
+        botName,
+        pingSent: true,
+        description: `اتصال و ارسال پیام تستی به ${label} (@${botUsername || botName}) با موفقیت انجام شد.`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        description: `عدم دسترسی سرور به API ${label}: ${err?.cause?.code || err?.message || 'خطای شبکه'}`,
+      };
+    }
+  }
+
   async dispatchBotBackup({ platform, botToken, chatId, backupJSONString, companyName, triggerSource = 'manual' }) {
     await this.init();
-    const cleanToken = String(botToken || '').trim();
-    const cleanChatId = String(chatId || '').trim();
+    const cleanToken = this._normalizeBotToken(botToken);
+    const cleanChatId = this._normalizeBotChatId(chatId);
     const jsonPayload = String(backupJSONString || '');
     const sizeKb = Number((Buffer.byteLength(jsonPayload, 'utf8') / 1024).toFixed(1));
     const versionInfo = await this.getVersionInfo();
@@ -1956,16 +2110,16 @@ class UnifiedPostgresEngine {
       return { ok: false, description: errMsg };
     }
 
-    if (!['telegram', 'bale'].includes(platform) || !/^[0-9A-Za-z:_-]{10,128}$/.test(cleanToken) || !/^[0-9A-Za-z_@-]{1,64}$/.test(cleanChatId)) {
+    if (!['telegram', 'bale'].includes(platform) || !/^[0-9A-Za-z:_-]{10,160}$/.test(cleanToken) || !/^[0-9A-Za-z_@-]{1,64}$/.test(cleanChatId)) {
       return { ok: false, description: 'پلتفرم، توکن ربات یا شناسه چت نامعتبر است.' };
     }
 
-    const safeCompany = String(companyName || 'Hesabdari_Meh').replace(/\s+/g, '_');
+    const safeCompany = String(companyName || 'Hesabdari_Meh').replace(/[^\w\u0600-\u06FF-]+/g, '_').replace(/_+/g, '_');
     const isSqlPayload =
       jsonPayload.trimStart().startsWith('--') || jsonPayload.toUpperCase().includes('CREATE TABLE IF NOT EXISTS');
     const finalPayload = isSqlPayload ? jsonPayload : await this.generateSqlBackup();
     const finalSizeKb = Number((Buffer.byteLength(finalPayload, 'utf8') / 1024).toFixed(1));
-    const fileName = `backup_${safeCompany}_${new Date().toISOString().slice(0, 10)}.sql`;
+    const fileName = `backup_${new Date().toISOString().slice(0, 10)}_v${versionInfo.version}.sql`;
     const caption = `🛡️ پشتیبان کامل PostgreSQL (.sql) سیستم حسابداری مِه\n🏢 فروشگاه/شرکت: ${
       companyName || 'حسابداری مِه'
     }\n📅 تاریخ: ${new Date().toLocaleDateString('fa-IR')}\n⏰ ساعت: ${new Date().toLocaleTimeString(
@@ -1981,16 +2135,17 @@ class UnifiedPostgresEngine {
       const formData = new FormData();
       formData.append('chat_id', cleanChatId);
       formData.append('caption', caption);
-      const blob = new Blob([finalPayload], { type: 'application/sql; charset=utf-8' });
+      // Use clean application/octet-stream so Bale's tapi.bale.ai always accepts .sql multipart uploads
+      const docType = platform === 'bale' ? 'application/octet-stream' : 'application/sql';
+      const blob = new Blob([Buffer.from(finalPayload, 'utf8')], { type: docType });
       formData.append('document', blob, fileName);
 
-      const response = await fetch(apiUrl, {
+      const response = await this._fetchBotApi(apiUrl, {
         method: 'POST',
         body: formData,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(30000),
       });
-      const data = await response.json();
+      const data = await this._parseBotResponse(response, platform);
 
       await this.logBotBackupAttempt({
         platform,
@@ -1998,20 +2153,22 @@ class UnifiedPostgresEngine {
         status: data && data.ok ? 'success' : 'failed',
         triggerSource,
         message: data && data.ok ? 'ارسال موفق فایل پشتیبان' : data?.description || 'خطای پیام‌رسان',
-        fileSizeKb: sizeKb,
+        fileSizeKb: finalSizeKb || sizeKb,
         dbVersion: versionInfo.version,
       });
 
       return data;
     } catch (err) {
-      const errMsg = err?.message || 'خطا در ارتباط سرور با پیام‌رسان';
+      const errMsg = err?.cause?.code
+        ? `${err.message || 'خطای شبکه'} (${err.cause.code})`
+        : err?.message || 'خطا در ارتباط سرور با پیام‌رسان';
       await this.logBotBackupAttempt({
         platform,
         targetChatId: cleanChatId,
         status: 'failed',
         triggerSource,
         message: errMsg,
-        fileSizeKb: sizeKb,
+        fileSizeKb: finalSizeKb || sizeKb,
         dbVersion: versionInfo.version,
       });
       return { ok: false, description: errMsg };
@@ -2032,8 +2189,8 @@ class UnifiedPostgresEngine {
     triggerSource = 'dispatch_workflow',
   }) {
     await this.init();
-    const cleanToken = String(botToken || '').trim();
-    const cleanChatId = String(chatId || '').trim();
+    const cleanToken = this._normalizeBotToken(botToken);
+    const cleanChatId = this._normalizeBotChatId(chatId);
     const textCaption = String(caption || '').trim();
     const docText = documentContent ? String(documentContent) : '';
     const imgB64 = imageBase64 ? String(imageBase64).replace(/^data:[^;]+;base64,/, '').trim() : '';
@@ -2045,7 +2202,7 @@ class UnifiedPostgresEngine {
 
     if (
       !['telegram', 'bale'].includes(platform) ||
-      !/^[0-9A-Za-z:_-]{10,128}$/.test(cleanToken) ||
+      !/^[0-9A-Za-z:_-]{10,160}$/.test(cleanToken) ||
       !/^[0-9A-Za-z_@-]{1,64}$/.test(cleanChatId)
     ) {
       return { ok: false, description: 'پلتفرم، توکن ربات یا شناسه چت نامعتبر است.' };
@@ -2113,14 +2270,13 @@ class UnifiedPostgresEngine {
     const sendPlainMessage = async (text, markup) => {
       const body = { chat_id: cleanChatId, text: String(text || '').slice(0, 4096) };
       if (markup && typeof markup === 'object') body.reply_markup = markup;
-      const response = await fetch(`${baseUrl}/sendMessage`, {
+      const response = await this._fetchBotApi(`${baseUrl}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(25000),
       });
-      return await response.json();
+      return await this._parseBotResponse(response, platform);
     };
 
     try {
@@ -2136,13 +2292,12 @@ class UnifiedPostgresEngine {
         const photoExtName = resolvedMime === 'image/jpeg' ? safeFileName.replace(/\.png$/i, '.jpg') : safeFileName;
         const blob = new Blob([mediaBuffer], { type: resolvedMime });
         formData.append('photo', blob, photoExtName);
-        const response = await fetch(`${baseUrl}/sendPhoto`, {
+        const response = await this._fetchBotApi(`${baseUrl}/sendPhoto`, {
           method: 'POST',
           body: formData,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(25000),
+          signal: AbortSignal.timeout(30000),
         });
-        data = await response.json();
+        data = await this._parseBotResponse(response, platform);
 
         if (data && data.ok && restChunks.length > 0) {
           for (let i = 0; i < restChunks.length; i++) {
@@ -2157,17 +2312,20 @@ class UnifiedPostgresEngine {
         if (replyMarkup && restChunks.length === 0) {
           formData.append('reply_markup', JSON.stringify(replyMarkup));
         }
+        const safeDocMime =
+          platform === 'bale' && (resolvedMime.includes('sql') || resolvedMime === 'text/html')
+            ? 'application/octet-stream'
+            : resolvedMime || 'application/octet-stream';
         const blob = mediaBuffer
-          ? new Blob([mediaBuffer], { type: resolvedMime })
-          : new Blob([docText], { type: resolvedMime || 'text/html' });
+          ? new Blob([mediaBuffer], { type: safeDocMime })
+          : new Blob([Buffer.from(docText, 'utf8')], { type: safeDocMime });
         formData.append('document', blob, safeFileName);
-        const response = await fetch(`${baseUrl}/sendDocument`, {
+        const response = await this._fetchBotApi(`${baseUrl}/sendDocument`, {
           method: 'POST',
           body: formData,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(25000),
+          signal: AbortSignal.timeout(30000),
         });
-        data = await response.json();
+        data = await this._parseBotResponse(response, platform);
 
         if (data && data.ok && restChunks.length > 0) {
           for (let i = 0; i < restChunks.length; i++) {
@@ -3080,21 +3238,20 @@ class UnifiedPostgresEngine {
     };
 
     const pollPlatform = async (platform, botToken, db) => {
-      const cleanToken = String(botToken || '').trim();
-      if (!cleanToken || !/^[0-9A-Za-z:_-]{10,128}$/.test(cleanToken)) return;
+      const cleanToken = this._normalizeBotToken(botToken);
+      if (!cleanToken || !/^[0-9A-Za-z:_-]{10,160}$/.test(cleanToken)) return;
       const baseUrl =
         platform === 'bale'
           ? `https://tapi.bale.ai/bot${cleanToken}`
           : `https://api.telegram.org/bot${cleanToken}`;
       const offset = Number(this._botOffsets[platform] || 0);
       try {
-        const res = await fetch(`${baseUrl}/getUpdates?offset=${offset}&timeout=0&limit=10`, {
+        const res = await this._fetchBotApi(`${baseUrl}/getUpdates?offset=${offset}&timeout=0&limit=10`, {
           method: 'GET',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(10000),
         });
         if (!res.ok) return;
-        const data = await res.json();
+        const data = await this._parseBotResponse(res, platform);
         if (!data || !data.ok || !Array.isArray(data.result)) return;
 
         for (const upd of data.result) {

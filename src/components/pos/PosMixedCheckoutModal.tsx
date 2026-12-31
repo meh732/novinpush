@@ -282,6 +282,34 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
     setErrorMsg(null);
   };
 
+  const applyQuickSplit = (
+    first: 'pos' | 'cash' | 'bank' | 'torobpay',
+    second: 'pos' | 'cash' | 'bank' | 'torobpay'
+  ) => {
+    const firstAmt = Math.round(grandTotal / 2);
+    const secondAmt = Math.max(0, grandTotal - firstAmt);
+    setIsSingleLocked(null);
+    setErrorMsg(null);
+    const nextCash: Record<string, number> = {};
+    const nextPos: Record<string, number> = {};
+    const nextBank: Record<string, number> = {};
+    let nextTorob = 0;
+
+    const assign = (ch: 'pos' | 'cash' | 'bank' | 'torobpay', amt: number) => {
+      if (ch === 'pos' && posAccounts[0]) nextPos[posAccounts[0].id] = (nextPos[posAccounts[0].id] || 0) + amt;
+      else if (ch === 'cash' && cashAccounts[0]) nextCash[cashAccounts[0].id] = (nextCash[cashAccounts[0].id] || 0) + amt;
+      else if (ch === 'bank' && bankTransferAccounts[0]) nextBank[bankTransferAccounts[0].id] = (nextBank[bankTransferAccounts[0].id] || 0) + amt;
+      else if (ch === 'torobpay') nextTorob += amt;
+    };
+
+    assign(first, firstAmt);
+    assign(second, secondAmt);
+    setPosAmounts(nextPos);
+    setCashAmounts(nextCash);
+    setBankAmounts(nextBank);
+    setTorobPayAmount(nextTorob);
+  };
+
   const handleSubmit = () => {
     setErrorMsg(null);
     const activeContact =
@@ -582,7 +610,7 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
 
           {/* Defined Payment Channels: POS Terminals + Cash + Optional Bank Transfer */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#171717]">
                 روش دریافت (کارتخوان، نقدی، کارت‌به‌کارت، ترب‌پی یا ترکیبی)
               </span>
@@ -594,6 +622,47 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
                 <RotateCcw className="w-3 h-3" />
                 <span>صفر کردن مبالغ</span>
               </button>
+            </div>
+
+            {/* 1-Click Combined Split Helpers */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-[#8A8A82] font-semibold">تقسیم سریع ترکیبی (۵۰/۵۰):</span>
+              {posAccounts[0] && cashAccounts[0] && (
+                <button
+                  type="button"
+                  onClick={() => applyQuickSplit('pos', 'cash')}
+                  className="px-2 py-1 rounded-lg bg-[#F7F7F5] hover:bg-[#ECF5F3] hover:text-[#0F5C52] border border-[#E5E5DF] font-semibold text-[#171717] transition whitespace-nowrap"
+                >
+                  کارتخوان + نقدی
+                </button>
+              )}
+              {posAccounts[0] && bankTransferAccounts[0] && (
+                <button
+                  type="button"
+                  onClick={() => applyQuickSplit('pos', 'bank')}
+                  className="px-2 py-1 rounded-lg bg-[#F7F7F5] hover:bg-[#EFF6FF] hover:text-[#1D4ED8] border border-[#E5E5DF] font-semibold text-[#171717] transition whitespace-nowrap"
+                >
+                  کارتخوان + کارت‌به‌کارت
+                </button>
+              )}
+              {posAccounts[0] && (
+                <button
+                  type="button"
+                  onClick={() => applyQuickSplit('pos', 'torobpay')}
+                  className="px-2 py-1 rounded-lg bg-[#F7F7F5] hover:bg-[#F5F3FF] hover:text-[#6D28D9] border border-[#E5E5DF] font-semibold text-[#171717] transition whitespace-nowrap"
+                >
+                  کارتخوان + ترب‌پی
+                </button>
+              )}
+              {cashAccounts[0] && bankTransferAccounts[0] && (
+                <button
+                  type="button"
+                  onClick={() => applyQuickSplit('cash', 'bank')}
+                  className="px-2 py-1 rounded-lg bg-[#F7F7F5] hover:bg-amber-50 hover:text-[#B45309] border border-[#E5E5DF] font-semibold text-[#171717] transition whitespace-nowrap"
+                >
+                  نقدی + کارت‌به‌کارت
+                </button>
+              )}
             </div>
 
             {/* All Defined POS Terminals */}

@@ -1095,6 +1095,9 @@ export const PosTerminalView: React.FC = () => {
 
             {/* Quick Checkout Triggers (Open Mixed Payment & Discount Popup) */}
             <div className="space-y-2">
+              <div className="text-[11px] font-bold text-[#5C5C57]">
+                انتخاب نحوه پرداخت:
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
@@ -1132,10 +1135,15 @@ export const PosTerminalView: React.FC = () => {
                   <Wallet className="w-3.5 h-3.5 text-[#6D28D9]" />
                   <span>ترب‌پی</span>
                 </button>
-              </div>
-
-              <div className="text-[11px] text-[#8A8A82] leading-snug">
-                امکان دریافت ترکیبی (کارتخوان، نقدی، کارت‌به‌کارت و ترب‌پی) همراه با تخفیف در پنجره تسویه وجود دارد.
+                <button
+                  type="button"
+                  disabled={cart.length === 0}
+                  onClick={() => openCheckoutPopup('mixed')}
+                  className="col-span-2 py-2.5 px-2 rounded-xl border border-[#0F5C52]/40 bg-[#ECF5F3] hover:bg-[#DCEEE9] disabled:opacity-40 text-[11.5px] font-bold text-[#0F5C52] flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <Split className="w-3.5 h-3.5 text-[#0F5C52]" />
+                  <span>ترکیبی (تقسیم بین چند روش پرداخت)</span>
+                </button>
               </div>
             </div>
 
@@ -1147,7 +1155,7 @@ export const PosTerminalView: React.FC = () => {
               className="w-full py-3.5 px-4 rounded-xl bg-[#0F5C52] hover:bg-[#0B463E] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center justify-center gap-2 transition"
             >
               <Printer className="w-4 h-4" />
-              <span>تسویه ترکیبی، تخفیف و چاپ فیش (F9)</span>
+              <span>ثبت، تخفیف و چاپ فیش (F9)</span>
             </button>
           </div>
         </div>
