@@ -847,22 +847,22 @@ export const PosReturnExchangeModal: React.FC<PosReturnExchangeModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 border-t border-[#E5E5DF] bg-[#FBFBF9] flex items-center justify-between gap-2">
+        <div className="shrink-0 px-3.5 sm:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[#E5E5DF] bg-[#FBFBF9] flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg border border-[#D4D4CC] text-xs font-semibold text-[#5C5C57] hover:bg-[#EFEFEA] transition"
+            className="px-3.5 sm:px-4 py-2.5 sm:py-2 rounded-xl border border-[#D4D4CC] bg-white text-xs font-semibold text-[#5C5C57] hover:bg-[#EFEFEA] transition shrink-0"
           >
             انصراف
           </button>
           <button
             type="button"
             onClick={handleConfirm}
-            className="px-5 py-2 rounded-lg bg-[#0F5C52] hover:bg-[#0B463E] text-white text-xs font-bold flex items-center gap-2 transition"
+            className="flex-1 sm:flex-none px-4 sm:px-5 py-2.5 sm:py-2 rounded-xl bg-[#0F5C52] hover:bg-[#0B463E] text-white text-xs font-bold flex items-center justify-center gap-2 transition"
           >
-            <CheckCircle2 className="w-4 h-4" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
-              {mode === 'exchange' ? 'ثبت نهایی تعویض و چاپ رسید ۸۰mm' : 'ثبت نهایی مرجوعی و چاپ رسید ۸۰mm'}
+              {mode === 'exchange' ? 'ثبت نهایی تعویض و چاپ رسید' : 'ثبت نهایی مرجوعی و چاپ رسید'}
             </span>
           </button>
         </div>

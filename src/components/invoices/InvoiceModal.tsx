@@ -1161,8 +1161,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-3 md:p-4 z-50 overflow-y-auto">
-      <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-5xl h-[100dvh] sm:h-auto sm:max-h-[94vh] flex flex-col border border-slate-200 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
+    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-3 md:p-4 z-50 overflow-hidden">
+      <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-5xl h-[100dvh] sm:h-auto sm:max-h-[94dvh] flex flex-col border border-slate-200 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
         {/* Modal Header */}
         <div className="px-4 py-3 border-b border-[#EFEFEA] flex items-center justify-between bg-[#FBFBF9] shrink-0">
           <div className="flex items-center gap-2.5">
@@ -1424,8 +1424,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
+        {/* Form Container (Scrollable body + Permanently pinned mobile/desktop footer) */}
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-4">
           {formError && (
             <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
               <span>{formError}</span>
@@ -2080,13 +2081,45 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between bg-indigo-50/50 p-2 rounded-lg text-[11px]">
-                    <div className="flex gap-3">
-                      <span>تخفیف: {row.discountPercent}%</span>
-                      <span>مالیات: {row.taxPercent}%</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-slate-600 font-bold block mb-0.5">تخفیف (%):</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="100"
+                        dir="ltr"
+                        value={row.discountPercent}
+                        onFocus={handleInputFocus}
+                        onChange={(e) =>
+                          updateItemField(idx, 'discountPercent', Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)))
+                        }
+                        className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs font-mono font-bold text-center"
+                      />
                     </div>
-                    <span className="font-bold text-indigo-900 font-mono">
-                      مبلغ: {row.totalPrice.toLocaleString()} {settings.currency}
+                    <div>
+                      <label className="text-[11px] text-slate-600 font-bold block mb-0.5">مالیات (%):</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="100"
+                        dir="ltr"
+                        value={row.taxPercent}
+                        onFocus={handleInputFocus}
+                        onChange={(e) =>
+                          updateItemField(idx, 'taxPercent', Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)))
+                        }
+                        className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-xs font-mono font-bold text-center"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-indigo-50/50 p-2 rounded-lg text-[11px]">
+                    <span className="text-slate-600 font-semibold">جمع این سطر:</span>
+                    <span className="font-bold text-indigo-900 font-mono tabular-nums">
+                      {row.totalPrice.toLocaleString()} {settings.currency}
                     </span>
                   </div>
                 </div>
@@ -2631,28 +2664,31 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             </div>
           </div>
+          </div>
 
-          {/* Modal Footer / Action Buttons */}
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 bg-slate-50 -mx-3 -mb-3 sm:-mx-4 sm:-mb-4 p-3 sm:p-4 rounded-b-2xl sticky bottom-0 z-20">
-            <div className="text-xs">
-              <span className="text-slate-500 hidden sm:inline">جمع نهایی فاکتور: </span>
-              <span className="font-mono font-bold text-sm sm:text-base text-indigo-700">
-                {formatCurrency(grandTotal, settings.currency)}
-              </span>
+          {/* Permanently Pinned Modal Footer / Action Buttons (Always visible on mobile & desktop) */}
+          <div className="shrink-0 border-t border-[#E5E5DF] bg-[#FBFBF9] px-3 py-2.5 sm:px-4 sm:py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 z-20">
+            <div className="flex items-center justify-between sm:justify-start gap-2 text-xs tabular-nums">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[#5C5C57] font-medium">جمع نهایی:</span>
+                <span className="font-mono font-extrabold text-sm sm:text-base text-[#0F5C52]">
+                  {formatCurrency(grandTotal, settings.currency)}
+                </span>
+              </div>
               {isOverpaid && (
-                <span className="mr-2 text-rose-600 font-bold text-xs">
-                  (عدم تراز تسویه: +{formatCurrency(overpaidAmount, settings.currency)})
+                <span className="text-[#B91C1C] font-bold text-[11px]">
+                  (اضافه پرداخت: +{formatCurrency(overpaidAmount, settings.currency)})
                 </span>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3 sm:px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200 rounded-xl transition"
+                className="px-3 sm:px-4 py-2.5 sm:py-2 text-xs font-bold text-[#5C5C57] bg-white hover:bg-[#EFEFEA] border border-[#D4D4CC] rounded-xl transition shrink-0"
               >
-                انصراف (Esc)
+                انصراف
               </button>
               {onSavedAndPrint && (
                 <button
@@ -2660,28 +2696,29 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   id="btn-submit-and-print-invoice"
                   disabled={isOverpaid}
                   onClick={() => saveInvoiceProcess(true)}
-                  className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl transition ${
+                  className={`flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-2 text-xs font-semibold rounded-xl transition shrink-0 ${
                     isOverpaid
                       ? 'bg-[#D4D4CC] text-white cursor-not-allowed opacity-70'
                       : 'bg-white hover:bg-[#F7F7F5] text-[#171717] border border-[#D4D4CC]'
                   }`}
                 >
                   <Printer className="w-4 h-4 text-[#0F5C52]" />
-                  <span>ثبت و چاپ فوری فاکتور</span>
+                  <span className="hidden sm:inline">ثبت و چاپ فوری</span>
+                  <span className="sm:hidden">ثبت و چاپ</span>
                 </button>
               )}
               <button
                 type="submit"
                 id="btn-submit-invoice"
                 disabled={isOverpaid}
-                className={`flex items-center gap-1.5 px-4 sm:px-5 py-2 text-xs font-semibold text-white rounded-xl transition ${
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 sm:py-2 text-xs sm:text-xs font-bold text-white rounded-xl transition whitespace-nowrap ${
                   isOverpaid
                     ? 'bg-[#D4D4CC] cursor-not-allowed opacity-70'
                     : 'bg-[#0F5C52] hover:bg-[#0B463E]'
                 }`}
               >
-                <Receipt className="w-4 h-4" />
-                <span>{invoiceToEdit ? 'ذخیره فاکتور' : 'ثبت قطعی فاکتور (Ctrl+Enter)'}</span>
+                <Receipt className="w-4 h-4 shrink-0" />
+                <span>{invoiceToEdit ? 'ذخیره تغییرات فاکتور' : 'ثبت نهایی فاکتور'}</span>
               </button>
             </div>
           </div>

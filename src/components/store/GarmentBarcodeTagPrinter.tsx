@@ -288,6 +288,24 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setShowPrice(true);
   };
 
+  const handleSnapTo2CmPreset = () => {
+    const preset = GARMENT_TAG_LAYOUT_SPECS.thermal_3up_32x22;
+    setLayout('thermal_3up_32x22');
+    setColsPerRow(preset.cols);
+    setLabelWidthMm(32);
+    setLabelHeightMm(20);
+    setGapXMm(2);
+    setGapYMm(0);
+    setMarginXMm(1.5);
+    setOffsetXMm(0);
+    setOffsetYMm(0);
+    applyTypographyDefaultsForHeight(20);
+    setShowStoreName(true);
+    setShowTitle(true);
+    setShowCode(true);
+    setShowPrice(true);
+  };
+
   const handleSaveRollCalibration = () => {
     updateSettings({
       storePrint: {
@@ -438,13 +456,13 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const ptToMm = 0.3528;
   const computedBarcodePreviewPx = Math.max(14, Math.min(48, Math.round(barcodeHeightMm * 3.2)));
 
-  // Calculate safe barcode height so manual fonts + price NEVER get pushed off the bottom edge
+  // Calculate safe barcode height using real Vazirmatn Persian glyph metrics (1.45x) so all 5 lines fit inside 20mm (2cm)
   const computeSafeBarcodeBoxMm = (hasFooter: boolean): number => {
     const innerH = Math.max(10, labelHeightMm - paddingYMm * 2);
-    const estStoreH = showStoreName ? storeFontPt * ptToMm * 1.35 : 0;
-    const estTitleH = showTitle ? titleFontPt * ptToMm * 1.35 : 0;
+    const estStoreH = showStoreName ? storeFontPt * ptToMm * 1.45 : 0;
+    const estTitleH = showTitle ? titleFontPt * ptToMm * 1.45 : 0;
     const estCodeH = showCode ? codeFontPt * ptToMm * 1.25 : 0;
-    const estFooterH = hasFooter ? priceFontPt * ptToMm * 1.4 : 0;
+    const estFooterH = hasFooter ? priceFontPt * ptToMm * 1.48 : 0;
     const blocks =
       (showStoreName ? 1 : 0) +
       (showTitle ? 1 : 0) +
@@ -452,9 +470,32 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       (showCode ? 1 : 0) +
       (hasFooter ? 1 : 0);
     const reserved = estStoreH + estTitleH + estCodeH + estFooterH + Math.max(0, blocks - 1) * lineGapMm;
-    const maxAvail = Math.max(3.2, Number((innerH - reserved).toFixed(2)));
+    const maxAvail = Math.max(3.0, Number((innerH - reserved).toFixed(2)));
     return Math.max(3.0, Math.min(barcodeHeightMm, maxAvail));
   };
+
+  const safePreviewBarcodeMm = computeSafeBarcodeBoxMm(showPrice);
+  const estimatedContentHeightMm = Number(
+    (
+      paddingYMm * 2 +
+      (showStoreName ? storeFontPt * ptToMm * 1.45 : 0) +
+      (showTitle ? titleFontPt * ptToMm * 1.45 : 0) +
+      safePreviewBarcodeMm +
+      (showCode ? codeFontPt * ptToMm * 1.25 : 0) +
+      (showPrice ? priceFontPt * ptToMm * 1.48 : 0) +
+      Math.max(
+        0,
+        (showStoreName ? 1 : 0) +
+          (showTitle ? 1 : 0) +
+          1 +
+          (showCode ? 1 : 0) +
+          (showPrice ? 1 : 0) -
+          1
+      ) *
+        lineGapMm
+    ).toFixed(1)
+  );
+  const fitsInLabelHeight = estimatedContentHeightMm <= labelHeightMm + 0.1;
 
   const buildTagCardHtml = (tag: ExpandedTagEntry) => {
     const svgMarkup = generateBarcodeSvgMarkup(tag.barcode, {
@@ -516,7 +557,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   <style>
     @page {
       size: ${pageSizeCss};
-      margin: 0;
+      margin: 0mm !important;
     }
     * {
       box-sizing: border-box;
@@ -677,7 +718,14 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     if (tagsToPrint.length === 0) return;
     const html = buildPrintableHtml(tagsToPrint);
 
+    // Clean up any stale iframe from an earlier print job BEFORE creating a fresh one
+    const staleFrame = document.getElementById('meh-label-print-iframe');
+    if (staleFrame && staleFrame.parentNode) {
+      staleFrame.parentNode.removeChild(staleFrame);
+    }
+
     const iframe = document.createElement('iframe');
+    iframe.id = 'meh-label-print-iframe';
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.position = 'fixed';
     iframe.style.left = '-10000px';
@@ -685,7 +733,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     iframe.style.width = spec.isA4 ? '210mm' : `${Math.max(110, totalRollWidthMm)}mm`;
     iframe.style.height = spec.isA4 ? '297mm' : `${Math.max(40, rowPageHeightMm * 2)}mm`;
     iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
+    iframe.style.opacity = '0';
     iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
@@ -701,31 +749,44 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     doc.close();
 
     let printed = false;
+    let cleaned = false;
+    const prevTitle = document.title;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.title = prevTitle;
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1500);
+    };
+
     const triggerPrint = () => {
       if (printed) return;
       printed = true;
-      const prevTitle = document.title;
       try {
-        // Temporarily blank parent & iframe titles so Chromium never prints the app title if Headers is toggled on
         document.title = '\u200B';
         doc.title = '\u200B';
+        // Never remove iframe after 2.5s while Chrome Print Preview is still open!
+        // Remove ONLY after afterprint fires (or a generous 5-minute safety fallback).
+        win.addEventListener('afterprint', cleanup, { once: true });
+        window.addEventListener('afterprint', cleanup, { once: true });
+        setTimeout(cleanup, 300000);
         win.focus();
         win.print();
-      } finally {
-        setTimeout(() => {
-          document.title = prevTitle;
-          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-        }, 2500);
+      } catch {
+        cleanup();
       }
     };
 
+    // Keep font wait short (<= 220ms) so Chromium never loses user-gesture activation
     const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
     if (fontsReady) {
-      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 600))])
-        .then(() => setTimeout(triggerPrint, 80))
-        .catch(() => setTimeout(triggerPrint, 120));
+      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 220))])
+        .then(() => requestAnimationFrame(triggerPrint))
+        .catch(() => requestAnimationFrame(triggerPrint));
     } else {
-      setTimeout(triggerPrint, 250);
+      setTimeout(triggerPrint, 80);
     }
   };
 
@@ -999,15 +1060,32 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       {showCalibration && (
         <div className="bg-white border border-[#0F5C52]/30 rounded-2xl p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-[#171717]">
-                تنظیمات دستی کامل لیبل POSTEK (ابعاد رول، فونت‌ها، ارتفاع بارکد و فاصله‌ها)
+            <div className="space-y-1">
+              <div className="text-xs font-bold text-[#171717] flex flex-wrap items-center gap-2">
+                <span>تنظیمات دستی کامل لیبل POSTEK (ابعاد رول، فونت‌ها، ارتفاع بارکد و فاصله‌ها)</span>
+                <span
+                  className={`text-[11px] font-mono px-2 py-0.5 rounded-lg border tabular-nums ${
+                    fitsInLabelHeight
+                      ? 'bg-[#ECF5F3] border-[#C6E2DC] text-[#0F5C52]'
+                      : 'bg-[#FEF3C7] border-[#F59E0B]/40 text-[#92400E]'
+                  }`}
+                >
+                  ارتفاع محتوا: {toPersianDigits(estimatedContentHeightMm)}mm از {toPersianDigits(labelHeightMm)}mm{' '}
+                  {fitsInLabelHeight ? '✓ کامل جا می‌شود' : '— فونت یا بارکد را کمی کمتر کنید'}
+                </span>
               </div>
               <div className="text-[11px] text-[#5C5C57]">
                 همه اعداد زنده در پیش‌نمایش و چاپ اعمال می‌شوند؛ پس از رسیدن به نتیجه دلخواه دکمه ذخیره را بزنید.
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSnapTo2CmPreset}
+                className="px-2.5 py-1.5 bg-[#ECF5F3] hover:bg-[#DCEEE9] border border-[#0F5C52]/40 text-[#0F5C52] rounded-xl text-xs font-bold whitespace-nowrap transition"
+              >
+                قفل ۲ سانت (۳۲×۲۰mm)
+              </button>
               <button
                 type="button"
                 onClick={handleResetTypographyDefaults}

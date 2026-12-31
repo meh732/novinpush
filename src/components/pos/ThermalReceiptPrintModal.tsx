@@ -17,8 +17,13 @@ import {
   CheckCircle2,
   MessageSquarePlus,
   Wand2,
+  RotateCcw,
 } from 'lucide-react';
 import { downloadWindowsXp80AutoSetupBat } from '../../utils/xp80AutoSetup';
+import {
+  getDefaultReceiptLayout,
+  resolveReceiptLayoutSettings,
+} from '../../utils/receiptPrintDefaults';
 
 interface ThermalReceiptPaperProps {
   invoice?: Invoice | null;
@@ -43,8 +48,8 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
     ...(draftPrint || {}),
   };
 
-  const paperWidthMm = storePrint.receiptPaperWidthMm === 58 ? 58 : 80;
-  const fontSizeMode = storePrint.receiptFontSize || 'sm';
+  const resolvedLayout = resolveReceiptLayoutSettings(storePrint);
+  const paperWidthMm = resolvedLayout.paperWidthMm;
   const headerAlign = storePrint.receiptHeaderAlign || 'center';
   const dividerStyle = storePrint.receiptDividerStyle || 'dashed';
   const showBorder = Boolean(storePrint.receiptShowBorder);
@@ -106,19 +111,12 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       ? 'border-dotted border-black'
       : 'border-dashed border-black';
 
-  const baseTextSize =
-    fontSizeMode === 'lg'
-      ? 'text-[11px]'
-      : fontSizeMode === 'md'
-      ? 'text-[10px]'
-      : 'text-[9px]';
-
-  const titleTextSize =
-    fontSizeMode === 'lg'
-      ? 'text-[13.5px]'
-      : fontSizeMode === 'md'
-      ? 'text-[12.5px]'
-      : 'text-[11.5px]';
+  const previewBasePx = Math.max(8, Number((resolvedLayout.baseFontPt * 1.15).toFixed(1)));
+  const previewTitlePx = Math.max(10, Number((resolvedLayout.titleFontPt * 1.15).toFixed(1)));
+  const previewWidthPx = Math.max(160, Math.min(280, Math.round(resolvedLayout.contentWidthMm * 3.55)));
+  const previewTopPx = Math.round(resolvedLayout.topSpaceMm * 2.2);
+  const previewBottomPx = Math.round(resolvedLayout.bottomFeedMm * 2.2);
+  const previewPadXPx = Math.max(2, Math.round(resolvedLayout.paddingXMm * 3));
 
   const cashTotal = invoice
     ? invoice.settlement.cashPayments.reduce((s, c) => s + (Number(c.amount) || 0), 0)
@@ -151,19 +149,33 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
     <div
       id={elementId}
       dir="rtl"
-      className={`${
-        paperWidthMm === 58 ? 'w-[180px]' : 'w-[248px]'
-      } bg-white ${
+      style={{
+        width: `${previewWidthPx}px`,
+        fontSize: `${previewBasePx}px`,
+        lineHeight: resolvedLayout.lineHeight,
+        paddingLeft: `${previewPadXPx}px`,
+        paddingRight: `${previewPadXPx}px`,
+        paddingTop: `${Math.max(6, previewTopPx)}px`,
+        paddingBottom: `${Math.max(6, previewBottomPx)}px`,
+      }}
+      className={`bg-white ${
         showBorder ? 'border-2 border-black' : 'border border-dashed border-black/40'
-      } rounded-md px-2 py-1.5 text-black font-semibold ${baseTextSize} leading-[1.18] shadow-xs transition-all`}
+      } rounded-md text-black font-semibold shadow-xs transition-all relative`}
     >
+      {resolvedLayout.topSpaceMm > 0 && (
+        <div className="mb-1 text-center text-[9px] text-[#8A8A82] border-b border-dotted border-[#D4D4CC] pb-0.5 select-none">
+          فضای خالی بالا ({toPersianDigits(resolvedLayout.topSpaceMm)}mm)
+        </div>
+      )}
       {/* Compact High-Contrast Header */}
       <div
         className={`${
           headerAlign === 'right' ? 'text-right' : 'text-center'
         } border-b ${dividerClass} pb-0.5 mb-0.5`}
       >
-        <div className={`${titleTextSize} font-extrabold text-black`}>{storeTitle}</div>
+        <div style={{ fontSize: `${previewTitlePx}px` }} className="font-extrabold text-black">
+          {storeTitle}
+        </div>
         {storeSubtitle && (
           <div className="text-[9px] font-bold text-black">{storeSubtitle}</div>
         )}
@@ -518,6 +530,11 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
           )}
         </div>
       )}
+      {resolvedLayout.bottomFeedMm > 0 && (
+        <div className="mt-1.5 pt-1 text-center text-[9px] text-[#8A8A82] border-t border-dotted border-[#D4D4CC] select-none">
+          فضای خالی پایین / تغذیه کاغذ ({toPersianDigits(resolvedLayout.bottomFeedMm)}mm)
+        </div>
+      )}
     </div>
   );
 };
@@ -576,7 +593,14 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     // OFF by default per user request
     showBarcodeOnReceipt: settings.storePrint?.showBarcodeOnReceipt === true,
     autoPrintReceiptOnPosSale: settings.storePrint?.autoPrintReceiptOnPosSale !== false,
-    receiptBottomFeedMm: Number(settings.storePrint?.receiptBottomFeedMm ?? 0),
+    receiptTopSpaceMm: resolveReceiptLayoutSettings(settings.storePrint).topSpaceMm,
+    receiptBottomFeedMm: resolveReceiptLayoutSettings(settings.storePrint).bottomFeedMm,
+    receiptContentWidthMm: resolveReceiptLayoutSettings(settings.storePrint).contentWidthMm,
+    receiptPaddingXMm: resolveReceiptLayoutSettings(settings.storePrint).paddingXMm,
+    receiptOffsetXMm: resolveReceiptLayoutSettings(settings.storePrint).offsetXMm,
+    receiptBaseFontPt: resolveReceiptLayoutSettings(settings.storePrint).baseFontPt,
+    receiptTitleFontPt: resolveReceiptLayoutSettings(settings.storePrint).titleFontPt,
+    receiptLineHeight: resolveReceiptLayoutSettings(settings.storePrint).lineHeight,
   }));
 
   useEffect(() => {
@@ -587,20 +611,40 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
-  // Exact physical thermal head width: 72mm for 80mm roll (XP-80), 48mm for 58mm roll (XP-58)
-  const headWidthMm = paperMm === 58 ? 48 : 72;
-  const printInnerMm = paperMm === 58 ? 46 : 68;
-  const bottomFeedMm = Math.max(0, Math.min(50, Number(draft.receiptBottomFeedMm) || 0));
+  const resolvedLayout = resolveReceiptLayoutSettings(draft);
+  const paperMm = resolvedLayout.paperWidthMm;
+  const headWidthMm = resolvedLayout.headWidthMm;
+  const printInnerMm = resolvedLayout.contentWidthMm;
+  const topSpaceMm = resolvedLayout.topSpaceMm;
+  const bottomFeedMm = resolvedLayout.bottomFeedMm;
+  const paddingXMm = resolvedLayout.paddingXMm;
+  const offsetXMm = resolvedLayout.offsetXMm;
+  const basePt = resolvedLayout.baseFontPt;
+  const titlePt = resolvedLayout.titleFontPt;
+  const lineHeightVal = resolvedLayout.lineHeight;
 
-  const setReceiptBottomFeedMode = (mm: number) => {
-    const safeMm = Math.max(0, Math.min(50, Math.round(mm)));
-    setDraft((prev) => ({ ...prev, receiptBottomFeedMm: safeMm }));
+  const updateAndPersistReceiptField = (patch: Partial<StorePrintSettings>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
     updateSettings({
       storePrint: {
         ...(settings.storePrint || {}),
-        receiptBottomFeedMm: safeMm,
+        ...draft,
+        ...patch,
       },
+    });
+  };
+
+  const handleResetReceiptLayoutDefaults = () => {
+    const def = getDefaultReceiptLayout(paperMm, draft.receiptFontSize || 'sm');
+    updateAndPersistReceiptField({
+      receiptTopSpaceMm: def.topSpaceMm,
+      receiptBottomFeedMm: def.bottomFeedMm,
+      receiptContentWidthMm: def.contentWidthMm,
+      receiptPaddingXMm: def.paddingXMm,
+      receiptOffsetXMm: def.offsetXMm,
+      receiptBaseFontPt: def.baseFontPt,
+      receiptTitleFontPt: def.titleFontPt,
+      receiptLineHeight: def.lineHeight,
     });
   };
 
@@ -651,8 +695,6 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     const showPaymentDetails = draft.receiptShowPaymentDetails !== false;
     const showBarcode = draft.showBarcodeOnReceipt === true;
 
-    const basePt = fontSizeMode === 'lg' ? 10 : fontSizeMode === 'md' ? 9 : 8.2;
-    const titlePt = fontSizeMode === 'lg' ? 12.5 : fontSizeMode === 'md' ? 11.5 : 10.5;
     const docTitleText = invoice
       ? invoice.exchangeSummary
         ? 'رسید تعویض پوشاک'
@@ -921,9 +963,8 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
 
   const printReceiptViaIframe = () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const fontSizeMode = draft.receiptFontSize || 'sm';
-    const basePt = fontSizeMode === 'lg' ? 10 : fontSizeMode === 'md' ? 9 : 8.2;
     const innerHtml = buildSelfContainedReceiptBodyHtml();
+    const sheetShiftCss = offsetXMm !== 0 ? `transform: translateX(${offsetXMm}mm);` : '';
 
     // Pure self-contained HTML: ZERO parent CSS leaks, pure Portrait orientation so Chrome never flips landscape/portrait.
     const html = `<!DOCTYPE html>
@@ -959,14 +1000,28 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       width: ${printInnerMm}mm;
       max-width: ${printInnerMm}mm;
       margin: 0 auto;
-      padding: 0 1mm 0 1mm;
+      padding: 0 ${paddingXMm}mm 0 ${paddingXMm}mm;
       background: #ffffff;
+      ${sheetShiftCss}
+    }
+    ${
+      topSpaceMm > 0
+        ? `#xp-top-anchor {
+      height: ${topSpaceMm}mm;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      font-size: 3px;
+      line-height: 1;
+      color: #000000;
+    }`
+        : ''
     }
     #thermal-receipt-box {
       width: 100%;
       direction: rtl;
       text-align: right;
-      line-height: 1.25;
+      line-height: ${lineHeightVal};
       font-weight: 800;
       font-size: ${basePt}pt;
       ${draft.receiptShowBorder ? 'border: 1.2px solid #000; padding: 1.2mm;' : ''}
@@ -1086,13 +1141,20 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
 </head>
 <body>
   <div id="thermal-sheet">
+    ${topSpaceMm > 0 ? '<div id="xp-top-anchor">.</div>' : ''}
     ${innerHtml}
     ${bottomFeedMm > 0 ? '<div id="xp-feed-anchor">.</div>' : ''}
   </div>
 </body>
 </html>`;
 
+    const staleFrame = document.getElementById('meh-receipt-print-iframe');
+    if (staleFrame && staleFrame.parentNode) {
+      staleFrame.parentNode.removeChild(staleFrame);
+    }
+
     const iframe = document.createElement('iframe');
+    iframe.id = 'meh-receipt-print-iframe';
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.position = 'fixed';
     iframe.style.left = '-10000px';
@@ -1100,7 +1162,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     iframe.style.width = `${headWidthMm}mm`;
     iframe.style.height = '297mm';
     iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
+    iframe.style.opacity = '0';
     iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
@@ -1117,31 +1179,42 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     doc.close();
 
     let printed = false;
+    let cleaned = false;
+    const prevTitle = document.title;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.title = prevTitle;
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1500);
+    };
+
     const triggerPrint = () => {
       if (printed) return;
       printed = true;
 
-      const prevTitle = document.title;
       try {
         document.title = '\u200B';
         doc.title = '\u200B';
+        win.addEventListener('afterprint', cleanup, { once: true });
+        window.addEventListener('afterprint', cleanup, { once: true });
+        setTimeout(cleanup, 300000);
         win.focus();
         win.print();
-      } finally {
-        setTimeout(() => {
-          document.title = prevTitle;
-          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-        }, 2500);
+      } catch {
+        cleanup();
       }
     };
 
     const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
     if (fontsReady) {
-      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 650))])
-        .then(() => setTimeout(triggerPrint, 80))
-        .catch(() => setTimeout(triggerPrint, 120));
+      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 220))])
+        .then(() => requestAnimationFrame(triggerPrint))
+        .catch(() => requestAnimationFrame(triggerPrint));
     } else {
-      setTimeout(triggerPrint, 250);
+      setTimeout(triggerPrint, 80);
     }
   };
 
@@ -1395,6 +1468,148 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                 </div>
               </div>
 
+              {/* Manual Spacing, Blank Margins & Font Size Controls (just like POSTEK) */}
+              <div className="pt-2 border-t border-[#EFEFEA] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#171717] text-[11px]">
+                    تنظیم دستی فضای خالی بالا/پایین، عرض، جابجایی و فونت فیش
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetReceiptLayoutDefaults}
+                    className="px-2 py-1 rounded-lg border border-[#E5E5DF] bg-[#F7F7F5] hover:bg-[#EFEFEA] text-[10.5px] font-semibold text-[#5C5C57] flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>پیش‌فرض</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی بالا (mm)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min={0}
+                      max={50}
+                      dir="ltr"
+                      value={topSpaceMm}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptTopSpaceMm: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی پایین (mm)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min={0}
+                      max={60}
+                      dir="ltr"
+                      value={bottomFeedMm}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptBottomFeedMm: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">عرض محتوا (mm)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min={40}
+                      max={paperMm === 58 ? 56 : 78}
+                      dir="ltr"
+                      value={printInnerMm}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          receiptContentWidthMm: Math.max(40, Math.min(paperMm === 58 ? 56 : 78, Number(e.target.value) || 68)),
+                        })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">حاشیه چپ/راست (mm)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      max={10}
+                      dir="ltr"
+                      value={paddingXMm}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptPaddingXMm: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">جابجایی افقی X (mm)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={-12}
+                      max={12}
+                      dir="ltr"
+                      value={offsetXMm}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptOffsetXMm: Math.max(-12, Math.min(12, Number(e.target.value) || 0)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فونت عنوان (pt)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={7}
+                      max={20}
+                      dir="ltr"
+                      value={titlePt}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptTitleFontPt: Math.max(7, Math.min(20, Number(e.target.value) || 10.5)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فونت متن (pt)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={6}
+                      max={15}
+                      dir="ltr"
+                      value={basePt}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptBaseFontPt: Math.max(6, Math.min(15, Number(e.target.value) || 8.2)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-0.5">فاصله خطوط</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min={1}
+                      max={1.8}
+                      dir="ltr"
+                      value={lineHeightVal}
+                      onChange={(e) =>
+                        setDraft({ ...draft, receiptLineHeight: Math.max(1, Math.min(1.8, Number(e.target.value) || 1.25)) })
+                      }
+                      className="ledger-input py-1 text-xs text-center font-mono font-bold"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                 {[
                   { key: 'showCashierOnReceipt', label: 'نام فروشنده' },
@@ -1462,41 +1677,77 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                 </div>
               )}
             </div>
-            {/* Cut / Feed mode toggle for XP-80 auto-cutter vs manual tear bar */}
+            {/* Manual Top/Bottom Blank Space & Feed Calibration Bar */}
             <div className="no-print w-full bg-white border border-[#E5E5DF] rounded-xl p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-bold text-[#171717]">حالت برش کاغذ پرینتر</span>
+                <span className="font-bold text-[#171717]">تنظیم سریع فضای خالی بالا و پایین فیش (mm)</span>
                 <button
                   type="button"
                   onClick={() => downloadWindowsXp80AutoSetupBat({ paperWidthMm: paperMm })}
                   className="text-[10.5px] font-bold text-[#0F5C52] hover:underline flex items-center gap-1"
                 >
                   <Wand2 className="w-3 h-3" />
-                  <span>فعال‌سازی کاتر خودکار XP-{paperMm}</span>
+                  <span>تنظیم XP-{paperMm}</span>
                 </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px] tabular-nums">
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی بالا (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={50}
+                    dir="ltr"
+                    value={topSpaceMm}
+                    onChange={(e) =>
+                      updateAndPersistReceiptField({
+                        receiptTopSpaceMm: Math.max(0, Math.min(50, Number(e.target.value) || 0)),
+                      })
+                    }
+                    className="ledger-input py-1 text-xs text-center font-mono font-bold bg-[#FBFBF9]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-0.5">فضای خالی پایین / تغذیه (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={60}
+                    dir="ltr"
+                    value={bottomFeedMm}
+                    onChange={(e) =>
+                      updateAndPersistReceiptField({
+                        receiptBottomFeedMm: Math.max(0, Math.min(60, Number(e.target.value) || 0)),
+                      })
+                    }
+                    className="ledger-input py-1 text-xs text-center font-mono font-bold bg-[#FBFBF9]"
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setReceiptBottomFeedMode(0)}
+                  onClick={() => updateAndPersistReceiptField({ receiptTopSpaceMm: 0, receiptBottomFeedMm: 0 })}
                   className={`py-1.5 px-2 rounded-lg border font-bold transition ${
-                    bottomFeedMm === 0
+                    bottomFeedMm === 0 && topSpaceMm === 0
                       ? 'bg-[#ECF5F3] border-[#0F5C52] text-[#0F5C52]'
                       : 'bg-[#F7F7F5] border-[#E5E5DF] text-[#5C5C57] hover:bg-[#EFEFEA]'
                   }`}
                 >
-                  کاتر خودکار (بدون خالی بالا)
+                  کاتر خودکار (۰ و ۰)
                 </button>
                 <button
                   type="button"
-                  onClick={() => setReceiptBottomFeedMode(35)}
+                  onClick={() => updateAndPersistReceiptField({ receiptTopSpaceMm: 0, receiptBottomFeedMm: 35 })}
                   className={`py-1.5 px-2 rounded-lg border font-bold transition ${
-                    bottomFeedMm > 0
+                    bottomFeedMm === 35 && topSpaceMm === 0
                       ? 'bg-[#ECF5F3] border-[#0F5C52] text-[#0F5C52]'
                       : 'bg-[#F7F7F5] border-[#E5E5DF] text-[#5C5C57] hover:bg-[#EFEFEA]'
                   }`}
                 >
-                  برش دستی (تغذیه ۳۵mm)
+                  برش دستی (پایین ۳۵mm)
                 </button>
               </div>
             </div>

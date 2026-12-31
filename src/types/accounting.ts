@@ -372,7 +372,14 @@ export interface StorePrintSettings {
   showCashierOnReceipt?: boolean;
   showBarcodeOnReceipt?: boolean;
   autoPrintReceiptOnPosSale?: boolean;
+  receiptTopSpaceMm?: number;
   receiptBottomFeedMm?: number;
+  receiptContentWidthMm?: number;
+  receiptPaddingXMm?: number;
+  receiptOffsetXMm?: number;
+  receiptBaseFontPt?: number;
+  receiptTitleFontPt?: number;
+  receiptLineHeight?: number;
   tagPresetMode?: string;
   tagColsPerRow?: number;
   tagWidthMm?: number;

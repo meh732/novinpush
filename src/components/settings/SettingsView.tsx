@@ -60,6 +60,10 @@ import {
   getDefaultTagTypography,
   resolveTagPrintSettings,
 } from '../../utils/garmentTagPresets';
+import {
+  getDefaultReceiptLayout,
+  resolveReceiptLayoutSettings,
+} from '../../utils/receiptPrintDefaults';
 
 type SettingsTabKey =
   | 'general'
@@ -180,6 +184,15 @@ export const SettingsView: React.FC = () => {
   const [showBarcodeOnReceipt, setShowBarcodeOnReceipt] = useState(
     settings.storePrint?.showBarcodeOnReceipt ?? false
   );
+  const initialReceiptLayout = resolveReceiptLayoutSettings(settings.storePrint);
+  const [receiptTopSpaceMm, setReceiptTopSpaceMm] = useState<number>(initialReceiptLayout.topSpaceMm);
+  const [receiptBottomFeedMm, setReceiptBottomFeedMm] = useState<number>(initialReceiptLayout.bottomFeedMm);
+  const [receiptContentWidthMm, setReceiptContentWidthMm] = useState<number>(initialReceiptLayout.contentWidthMm);
+  const [receiptPaddingXMm, setReceiptPaddingXMm] = useState<number>(initialReceiptLayout.paddingXMm);
+  const [receiptOffsetXMm, setReceiptOffsetXMm] = useState<number>(initialReceiptLayout.offsetXMm);
+  const [receiptBaseFontPt, setReceiptBaseFontPt] = useState<number>(initialReceiptLayout.baseFontPt);
+  const [receiptTitleFontPt, setReceiptTitleFontPt] = useState<number>(initialReceiptLayout.titleFontPt);
+  const [receiptLineHeight, setReceiptLineHeight] = useState<number>(initialReceiptLayout.lineHeight);
   // Dedicated POSTEK Label Printer Settings (completely separate from XP-80 receipt settings)
   const [storePrintTitle, setStorePrintTitle] = useState(
     settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه'
@@ -366,6 +379,15 @@ export const SettingsView: React.FC = () => {
     setAutoOpenReceiptPrint(settings.storePrint?.autoOpenReceiptPrint ?? true);
     setShowCashierOnReceipt(settings.storePrint?.showCashierOnReceipt ?? true);
     setShowBarcodeOnReceipt(settings.storePrint?.showBarcodeOnReceipt ?? false);
+    const resolvedReceipt = resolveReceiptLayoutSettings(settings.storePrint);
+    setReceiptTopSpaceMm(resolvedReceipt.topSpaceMm);
+    setReceiptBottomFeedMm(resolvedReceipt.bottomFeedMm);
+    setReceiptContentWidthMm(resolvedReceipt.contentWidthMm);
+    setReceiptPaddingXMm(resolvedReceipt.paddingXMm);
+    setReceiptOffsetXMm(resolvedReceipt.offsetXMm);
+    setReceiptBaseFontPt(resolvedReceipt.baseFontPt);
+    setReceiptTitleFontPt(resolvedReceipt.titleFontPt);
+    setReceiptLineHeight(resolvedReceipt.lineHeight);
     setStorePrintTitle(settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه');
     const resolvedTags = resolveTagPrintSettings(settings.storePrint);
     setTagPresetMode(resolvedTags.presetMode);
@@ -486,6 +508,14 @@ export const SettingsView: React.FC = () => {
         autoOpenReceiptPrint,
         showCashierOnReceipt,
         showBarcodeOnReceipt,
+        receiptTopSpaceMm: Math.max(0, Math.min(50, Number(receiptTopSpaceMm) || 0)),
+        receiptBottomFeedMm: Math.max(0, Math.min(60, Number(receiptBottomFeedMm) || 0)),
+        receiptContentWidthMm: Math.max(40, Math.min(receiptPaperWidthMm === 58 ? 56 : 78, Number(receiptContentWidthMm) || 68)),
+        receiptPaddingXMm: Math.max(0, Math.min(10, Number(receiptPaddingXMm) || 0)),
+        receiptOffsetXMm: Math.max(-12, Math.min(12, Number(receiptOffsetXMm) || 0)),
+        receiptBaseFontPt: Math.max(6, Math.min(15, Number(receiptBaseFontPt) || 8.2)),
+        receiptTitleFontPt: Math.max(7, Math.min(20, Number(receiptTitleFontPt) || 10.5)),
+        receiptLineHeight: Math.max(1, Math.min(1.8, Number(receiptLineHeight) || 1.25)),
         // Dedicated POSTEK Barcode Label fields
         storeTitle: storePrintTitle.trim() || companyName,
         tagPresetMode,
@@ -1044,6 +1074,165 @@ export const SettingsView: React.FC = () => {
                   چاپ بارکد زیر فیش (پیش‌فرض خاموش)
                 </span>
               </label>
+            </div>
+
+            {/* Manual Top/Bottom Blank Space, Content Width, Offset & Typography Controls for XP-80/XP-58 */}
+            <div className="pt-2.5 border-t border-[#E5E5DF] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#171717] text-[11px]">
+                  تنظیم دستی فضای خالی بالا/پایین، عرض چاپ، جابجایی افقی و سایز فونت فیش
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptTopSpaceMm(0);
+                      setReceiptBottomFeedMm(0);
+                    }}
+                    className="px-2 py-1 bg-[#ECF5F3] hover:bg-[#DCEEE9] text-[#0F5C52] border border-[#C6E2DC] rounded-lg text-[11px] font-bold transition"
+                  >
+                    کاتر خودکار (۰ و ۰)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptTopSpaceMm(0);
+                      setReceiptBottomFeedMm(35);
+                    }}
+                    className="px-2 py-1 bg-white hover:bg-[#F7F7F5] text-[#171717] border border-[#E5E5DF] rounded-lg text-[11px] font-semibold transition"
+                  >
+                    برش دستی (پایین ۳۵mm)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const def = getDefaultReceiptLayout(receiptPaperWidthMm, 'sm');
+                      setReceiptTopSpaceMm(def.topSpaceMm);
+                      setReceiptBottomFeedMm(def.bottomFeedMm);
+                      setReceiptContentWidthMm(def.contentWidthMm);
+                      setReceiptPaddingXMm(def.paddingXMm);
+                      setReceiptOffsetXMm(def.offsetXMm);
+                      setReceiptBaseFontPt(def.baseFontPt);
+                      setReceiptTitleFontPt(def.titleFontPt);
+                      setReceiptLineHeight(def.lineHeight);
+                    }}
+                    className="px-2 py-1 bg-white hover:bg-[#F7F7F5] text-[#5C5C57] border border-[#E5E5DF] rounded-lg text-[11px] font-semibold transition"
+                  >
+                    بازنشانی پیش‌فرض
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-[11px] tabular-nums">
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">خالی بالا (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={50}
+                    dir="ltr"
+                    value={receiptTopSpaceMm}
+                    onChange={(e) => setReceiptTopSpaceMm(Math.max(0, Math.min(50, Number(e.target.value) || 0)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">خالی پایین (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={60}
+                    dir="ltr"
+                    value={receiptBottomFeedMm}
+                    onChange={(e) => setReceiptBottomFeedMm(Math.max(0, Math.min(60, Number(e.target.value) || 0)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">عرض محتوا (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={40}
+                    max={receiptPaperWidthMm === 58 ? 56 : 78}
+                    dir="ltr"
+                    value={receiptContentWidthMm}
+                    onChange={(e) =>
+                      setReceiptContentWidthMm(
+                        Math.max(40, Math.min(receiptPaperWidthMm === 58 ? 56 : 78, Number(e.target.value) || 68))
+                      )
+                    }
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">حاشیه چپ/راست</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={10}
+                    dir="ltr"
+                    value={receiptPaddingXMm}
+                    onChange={(e) => setReceiptPaddingXMm(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">جابجایی X (mm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={-12}
+                    max={12}
+                    dir="ltr"
+                    value={receiptOffsetXMm}
+                    onChange={(e) => setReceiptOffsetXMm(Math.max(-12, Math.min(12, Number(e.target.value) || 0)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">فونت عنوان (pt)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={7}
+                    max={20}
+                    dir="ltr"
+                    value={receiptTitleFontPt}
+                    onChange={(e) => setReceiptTitleFontPt(Math.max(7, Math.min(20, Number(e.target.value) || 10.5)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">فونت متن (pt)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={6}
+                    max={15}
+                    dir="ltr"
+                    value={receiptBaseFontPt}
+                    onChange={(e) => setReceiptBaseFontPt(Math.max(6, Math.min(15, Number(e.target.value) || 8.2)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#5C5C57] mb-1">فاصله خطوط</label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={1}
+                    max={1.8}
+                    dir="ltr"
+                    value={receiptLineHeight}
+                    onChange={(e) => setReceiptLineHeight(Math.max(1, Math.min(1.8, Number(e.target.value) || 1.25)))}
+                    className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white border border-[#E5E5DF]">

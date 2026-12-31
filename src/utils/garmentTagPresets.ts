@@ -115,14 +115,14 @@ export interface TagTypographyDefaults {
 export function getDefaultTagTypography(labelHeightMm: number): TagTypographyDefaults {
   if (labelHeightMm <= 21) {
     return {
-      storeFontPt: 5.0,
-      titleFontPt: 5.5,
-      codeFontPt: 5.0,
-      priceFontPt: 6.0,
-      barcodeHeightMm: 6.0,
+      storeFontPt: 4.8,
+      titleFontPt: 5.2,
+      codeFontPt: 4.6,
+      priceFontPt: 5.8,
+      barcodeHeightMm: 5.2,
       paddingXMm: 1.5,
-      paddingYMm: 0.5,
-      lineGapMm: 0.25,
+      paddingYMm: 0.7,
+      lineGapMm: 0.2,
     };
   }
   if (labelHeightMm <= 26) {

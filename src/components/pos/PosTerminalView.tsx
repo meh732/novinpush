@@ -671,7 +671,7 @@ export const PosTerminalView: React.FC = () => {
 
       {/* SUB-TAB 1: ACTIVE BARCODE POS REGISTER */}
       {activeSubTab === 'register' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        <div className={`grid grid-cols-1 lg:grid-cols-12 gap-3 items-start ${cart.length > 0 ? 'pb-32 lg:pb-0' : ''}`}>
           {/* Left / Main Area (8 cols ~ 65%): Barcode Scan + Active Cart + Quick Catalog */}
           <div className="lg:col-span-8 space-y-3">
             {/* Barcode Scanner Input Bar */}
@@ -1158,6 +1158,28 @@ export const PosTerminalView: React.FC = () => {
               <span>ثبت، تخفیف و چاپ فیش (F9)</span>
             </button>
           </div>
+
+          {/* Mobile Sticky Bottom Checkout Bar (Sits cleanly above mobile bottom nav bar) */}
+          {cart.length > 0 && (
+            <div className="lg:hidden fixed inset-x-0 bottom-[calc(46px+env(safe-area-inset-bottom))] z-30 bg-white/95 backdrop-blur-xs border-t border-[#E5E5DF] px-3 py-2.5 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3">
+              <div className="min-w-0 tabular-nums">
+                <div className="text-[11px] text-[#5C5C57] font-semibold">
+                  {toPersianDigits(cart.length)} قلم ({toPersianDigits(totalQty)} عدد)
+                </div>
+                <div className="text-sm font-extrabold text-[#0F5C52] truncate">
+                  {formatCurrency(grandTotal, settings.currency)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCheckoutPopup('mixed')}
+                className="px-4 py-2.5 rounded-xl bg-[#0F5C52] hover:bg-[#0B463E] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition"
+              >
+                <Printer className="w-4 h-4 shrink-0" />
+                <span>تسویه و ثبت نهایی</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

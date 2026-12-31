@@ -488,7 +488,7 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-4">
           {errorMsg && (
             <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1071,8 +1071,8 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-4 py-3 border-t border-[#E5E5DF] bg-[#FBFBF9] flex flex-wrap items-center justify-between gap-2 shrink-0 pb-safe">
+        {/* Permanently Pinned Mobile + Desktop Footer */}
+        <div className="px-3.5 sm:px-4 py-3 border-t border-[#E5E5DF] bg-[#FBFBF9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <label className="flex items-center gap-2 text-xs font-semibold text-[#171717] cursor-pointer">
             <input
               type="checkbox"
@@ -1083,11 +1083,11 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
             <span>چاپ فوری روی فیش‌پرینتر حرارتی (Xprinter 80mm)</span>
           </label>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2.5 rounded-xl border border-[#D4D4CC] bg-white hover:bg-[#EFEFEA] text-xs font-semibold text-[#5C5C57]"
+              className="px-3.5 py-2.5 rounded-xl border border-[#D4D4CC] bg-white hover:bg-[#EFEFEA] text-xs font-semibold text-[#5C5C57] shrink-0"
             >
               انصراف
             </button>
@@ -1095,13 +1095,13 @@ export const PosMixedCheckoutModal: React.FC<PosMixedCheckoutModalProps> = ({
               ref={confirmBtnRef}
               type="button"
               onClick={handleSubmit}
-              className="px-5 py-2.5 rounded-xl bg-[#0F5C52] hover:bg-[#0B463E] text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition whitespace-nowrap"
+              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-[#0F5C52] hover:bg-[#0B463E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition whitespace-nowrap"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 shrink-0" />
               <span>
                 {autoPrint
-                  ? 'ثبت نهایی و چاپ فوری فیش (F9)'
-                  : 'ثبت نهایی فروش (F9)'}
+                  ? 'ثبت نهایی و چاپ فوری فیش'
+                  : 'ثبت نهایی فروش'}
               </span>
             </button>
           </div>

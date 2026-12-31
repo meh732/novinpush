@@ -2,7 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { useAccounting } from '../../context/AccountingContext';
 import { Invoice, StorePrintSettings } from '../../types/accounting';
 import { getCurrentShamsiDate, toPersianDigits } from '../../utils/dateUtils';
-import { ThermalReceiptPaper } from './ThermalReceiptPrintModal';
+import { ThermalReceiptPaper, ThermalReceiptPrintModal } from './ThermalReceiptPrintModal';
+import {
+  getDefaultReceiptLayout,
+  resolveReceiptLayoutSettings,
+} from '../../utils/receiptPrintDefaults';
 import {
   Receipt,
   Save,
@@ -16,6 +20,7 @@ export const ThermalReceiptDesignerView: React.FC = () => {
   const { settings, invoices, products, updateSettings } = useAccounting();
   const storePrint = settings.storePrint || {};
 
+  const initialLayout = resolveReceiptLayoutSettings(storePrint);
   const [draft, setDraft] = useState<StorePrintSettings>(() => ({
     receiptHeaderTitle:
       storePrint.receiptHeaderTitle ||
@@ -30,8 +35,8 @@ export const ThermalReceiptDesignerView: React.FC = () => {
       storePrint.receiptFooterMessage ||
       settings.invoiceFooterNote ||
       'با تشکر از خرید شما · تعویض کالا تا ۴۸ ساعت با ارائه فیش و اتیکت سالم',
-    receiptPaperWidthMm: storePrint.receiptPaperWidthMm || 80,
-    receiptFontSize: storePrint.receiptFontSize || 'md',
+    receiptPaperWidthMm: initialLayout.paperWidthMm,
+    receiptFontSize: storePrint.receiptFontSize || 'sm',
     receiptHeaderAlign: storePrint.receiptHeaderAlign || 'center',
     receiptDividerStyle: storePrint.receiptDividerStyle || 'dashed',
     receiptShowBorder: Boolean(storePrint.receiptShowBorder),
@@ -41,9 +46,18 @@ export const ThermalReceiptDesignerView: React.FC = () => {
     showCashierOnReceipt: storePrint.showCashierOnReceipt !== false,
     showBarcodeOnReceipt: storePrint.showBarcodeOnReceipt === true,
     autoPrintReceiptOnPosSale: storePrint.autoPrintReceiptOnPosSale !== false,
+    receiptTopSpaceMm: initialLayout.topSpaceMm,
+    receiptBottomFeedMm: initialLayout.bottomFeedMm,
+    receiptContentWidthMm: initialLayout.contentWidthMm,
+    receiptPaddingXMm: initialLayout.paddingXMm,
+    receiptOffsetXMm: initialLayout.offsetXMm,
+    receiptBaseFontPt: initialLayout.baseFontPt,
+    receiptTitleFontPt: initialLayout.titleFontPt,
+    receiptLineHeight: initialLayout.lineHeight,
   }));
 
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [showTestPrintModal, setShowTestPrintModal] = useState(false);
 
   // Use latest real sales invoice if available, else realistic sample garment receipt
   const previewInvoice: Invoice = useMemo(() => {
@@ -176,6 +190,7 @@ export const ThermalReceiptDesignerView: React.FC = () => {
   };
 
   const handleResetDefaults = () => {
+    const def = getDefaultReceiptLayout(80, 'sm');
     setDraft({
       receiptHeaderTitle: settings.companyName || 'فروشگاه پوشاک',
       receiptSubtitle: '',
@@ -184,7 +199,7 @@ export const ThermalReceiptDesignerView: React.FC = () => {
       receiptSocialId: '',
       receiptFooterMessage: 'با تشکر از خرید شما · تعویض کالا تا ۴۸ ساعت با ارائه فیش و اتیکت سالم',
       receiptPaperWidthMm: 80,
-      receiptFontSize: 'md',
+      receiptFontSize: 'sm',
       receiptHeaderAlign: 'center',
       receiptDividerStyle: 'dashed',
       receiptShowBorder: false,
@@ -194,11 +209,20 @@ export const ThermalReceiptDesignerView: React.FC = () => {
       showCashierOnReceipt: true,
       showBarcodeOnReceipt: false,
       autoPrintReceiptOnPosSale: true,
+      receiptTopSpaceMm: def.topSpaceMm,
+      receiptBottomFeedMm: def.bottomFeedMm,
+      receiptContentWidthMm: def.contentWidthMm,
+      receiptPaddingXMm: def.paddingXMm,
+      receiptOffsetXMm: def.offsetXMm,
+      receiptBaseFontPt: def.baseFontPt,
+      receiptTitleFontPt: def.titleFontPt,
+      receiptLineHeight: def.lineHeight,
     });
   };
 
-  const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
-  const printInnerMm = paperMm === 58 ? 46 : 68;
+  const resolvedLayout = resolveReceiptLayoutSettings(draft);
+  const paperMm = resolvedLayout.paperWidthMm;
+  const printInnerMm = resolvedLayout.contentWidthMm;
 
   return (
     <div className="space-y-4">
@@ -252,7 +276,7 @@ export const ThermalReceiptDesignerView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setShowTestPrintModal(true)}
             className="px-3 py-2 bg-white hover:bg-[#F7F7F5] border border-[#D4D4CC] text-[#171717] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5 text-[#0F5C52]" />
@@ -442,6 +466,156 @@ export const ThermalReceiptDesignerView: React.FC = () => {
               </div>
             </div>
 
+            {/* Manual Spacing, Blank Margins, Width & Typography Calibration */}
+            <div className="pt-3 border-t border-[#EFEFEA] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#171717]">
+                  تنظیم دستی فضای خالی بالا/پایین، عرض، حاشیه و فونت فیش (mm / pt)
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, receiptTopSpaceMm: 0, receiptBottomFeedMm: 0 })}
+                    className="px-2 py-1 rounded-lg bg-[#ECF5F3] border border-[#C6E2DC] text-[#0F5C52] text-[11px] font-bold"
+                  >
+                    کاتر خودکار (۰ و ۰)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, receiptTopSpaceMm: 0, receiptBottomFeedMm: 35 })}
+                    className="px-2 py-1 rounded-lg bg-[#F7F7F5] border border-[#E5E5DF] text-[#5C5C57] text-[11px] font-semibold"
+                  >
+                    برش دستی (پایین ۳۵mm)
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] tabular-nums">
+                <div>
+                  <label className="ledger-label">فضای خالی بالا (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={50}
+                    dir="ltr"
+                    value={resolvedLayout.topSpaceMm}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptTopSpaceMm: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">فضای خالی پایین / تغذیه (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={60}
+                    dir="ltr"
+                    value={resolvedLayout.bottomFeedMm}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptBottomFeedMm: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">عرض محتوا (mm)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min={40}
+                    max={paperMm === 58 ? 56 : 78}
+                    dir="ltr"
+                    value={resolvedLayout.contentWidthMm}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        receiptContentWidthMm: Math.max(40, Math.min(paperMm === 58 ? 56 : 78, Number(e.target.value) || 68)),
+                      })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">حاشیه چپ و راست (mm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={10}
+                    dir="ltr"
+                    value={resolvedLayout.paddingXMm}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptPaddingXMm: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">جابجایی افقی X (mm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={-12}
+                    max={12}
+                    dir="ltr"
+                    value={resolvedLayout.offsetXMm}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptOffsetXMm: Math.max(-12, Math.min(12, Number(e.target.value) || 0)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">فونت عنوان فروشگاه (pt)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={7}
+                    max={20}
+                    dir="ltr"
+                    value={resolvedLayout.titleFontPt}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptTitleFontPt: Math.max(7, Math.min(20, Number(e.target.value) || 10.5)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">فونت متن فیش (pt)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={6}
+                    max={15}
+                    dir="ltr"
+                    value={resolvedLayout.baseFontPt}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptBaseFontPt: Math.max(6, Math.min(15, Number(e.target.value) || 8.2)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="ledger-label">فاصله خطوط</label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={1}
+                    max={1.8}
+                    dir="ltr"
+                    value={resolvedLayout.lineHeight}
+                    onChange={(e) =>
+                      setDraft({ ...draft, receiptLineHeight: Math.max(1, Math.min(1.8, Number(e.target.value) || 1.25)) })
+                    }
+                    className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-1 text-xs">
               {[
                 { key: 'showCashierOnReceipt', label: 'نمایش نام فروشنده' },
@@ -485,6 +659,20 @@ export const ThermalReceiptDesignerView: React.FC = () => {
           />
         </div>
       </div>
+
+      {showTestPrintModal && (
+        <ThermalReceiptPrintModal
+          invoice={previewInvoice}
+          settings={{
+            ...settings,
+            storePrint: {
+              ...(settings.storePrint || {}),
+              ...draft,
+            },
+          }}
+          onClose={() => setShowTestPrintModal(false)}
+        />
+      )}
     </div>
   );
 };
