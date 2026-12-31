@@ -10,6 +10,11 @@ import {
   getWarehouseFullPath,
 } from '../../utils/warehouseUtils';
 import { Printer, X, QrCode, Tag, SlidersHorizontal, Check, RotateCcw } from 'lucide-react';
+import {
+  GOOGLE_PERSIAN_FONTS_HREF,
+  getActiveAppFontStack,
+  waitForActiveAppFont,
+} from '../../utils/appFonts';
 
 interface FabricLabelPrintModalProps {
   labels: FabricLabel[];
@@ -199,9 +204,10 @@ export const FabricLabelPrintModal: React.FC<FabricLabelPrintModalProps> = ({
   <meta charset="UTF-8" />
   <title></title>
   <link rel="stylesheet" href="${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/vazirmatn.css" />
+  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
   <style>
     @page { size: ${wMm}mm ${hMm}mm; margin: 0; }
-    * { box-sizing: border-box; font-family: 'Vazirmatn', 'Tahoma', sans-serif; }
+    * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
     html, body { margin: 0; padding: 0; background: #fff; color: #000; width: ${wMm}mm; height: ${hMm}mm; overflow: hidden; }
     .sticker {
       width: ${wMm}mm;
@@ -282,11 +288,9 @@ export const FabricLabelPrintModal: React.FC<FabricLabelPrintModalProps> = ({
         }, 2500);
       }
     };
-    if (doc.fonts?.ready) {
-      doc.fonts.ready.then(() => setTimeout(go, 180));
-    } else {
-      setTimeout(go, 350);
-    }
+    waitForActiveAppFont(doc, 750)
+      .then(() => setTimeout(go, 80))
+      .catch(() => setTimeout(go, 120));
   };
 
   return (

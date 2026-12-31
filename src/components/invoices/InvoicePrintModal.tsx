@@ -4,6 +4,7 @@ import { Invoice } from '../../types/accounting';
 import { useAccounting } from '../../context/AccountingContext';
 import { formatCurrency, numberToWordsPersian } from '../../utils/dateUtils';
 import { formatInvoiceSeriesCode } from '../../utils/sequenceUtils';
+import { getActiveAppFontStack, waitForActiveAppFont } from '../../utils/appFonts';
 import { PinchZoomReportWrapper } from '../common/PinchZoomReportWrapper';
 import { Printer, X, Building2, CheckCircle2, Send, Loader2 } from 'lucide-react';
 
@@ -18,7 +19,8 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
   const [sendingBot, setSendingBot] = useState(false);
   const [botFeedback, setBotFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    await waitForActiveAppFont(document, 600);
     window.print();
   };
 
@@ -118,7 +120,10 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({ invoice, o
         )}
 
         {/* Printable Paper Area — Fit-to-Screen + 2-Finger Pinch-to-Zoom on Mobile */}
-        <div className="p-2 sm:p-5 overflow-y-auto overflow-x-hidden print-page font-sans text-slate-900">
+        <div
+          style={{ fontFamily: getActiveAppFontStack() }}
+          className="p-2 sm:p-5 overflow-y-auto overflow-x-hidden print-page font-sans text-slate-900"
+        >
           <PinchZoomReportWrapper contentMinWidth={820} className="rounded-lg border border-[#E5E5DF] bg-white">
           {/* Official Invoice Outer Border */}
           <div className="border-2 border-slate-800 p-4 rounded-lg space-y-4 bg-white">

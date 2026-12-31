@@ -92,7 +92,18 @@ export function applyAppFont(key?: AppFontKey | null): AppFontOption {
   if (typeof document !== 'undefined') {
     document.documentElement.style.setProperty('--app-font-family', opt.cssStack);
     document.documentElement.style.setProperty('--font-sans', opt.cssStack);
+    document.documentElement.style.setProperty('--font-mono', opt.cssStack);
     document.documentElement.setAttribute('data-app-font', opt.key);
+
+    if (document.fonts?.load) {
+      const fam = `"${opt.primaryFamily}"`;
+      void Promise.allSettled([
+        document.fonts.load(`400 14px ${fam}`),
+        document.fonts.load(`600 14px ${fam}`),
+        document.fonts.load(`700 14px ${fam}`),
+        document.fonts.load(`800 14px ${fam}`),
+      ]);
+    }
   }
 
   if (typeof window !== 'undefined' && key && isValidAppFontKey(key)) {
@@ -122,4 +133,63 @@ export function getActiveAppFontStack(): string {
 
 export function getActiveAppFontPrimaryName(): string {
   return getActiveAppFontOption().primaryFamily;
+}
+
+/**
+ * Waits for the currently selected Persian font weights to finish loading
+ * inside a target document (main page or hidden print iframe) before printing
+ * or rasterizing to canvas, bounded by maxWaitMs so printing never stalls.
+ */
+export async function waitForActiveAppFont(
+  targetDoc?: Document | null,
+  maxWaitMs: number = 800
+): Promise<void> {
+  const doc = targetDoc || (typeof document !== 'undefined' ? document : null);
+  if (!doc) return;
+
+  const activeFont = getActiveAppFontPrimaryName();
+  const loadTask = async () => {
+    try {
+      const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]')) as HTMLLinkElement[];
+      const pendingLinks = links
+        .filter((l) => !l.sheet)
+        .map(
+          (l) =>
+            new Promise<void>((resolve) => {
+              l.addEventListener('load', () => resolve(), { once: true });
+              l.addEventListener('error', () => resolve(), { once: true });
+            })
+        );
+      if (pendingLinks.length > 0) {
+        await Promise.race([
+          Promise.allSettled(pendingLinks),
+          new Promise<void>((resolve) => setTimeout(resolve, Math.min(450, maxWaitMs))),
+        ]);
+      }
+
+      if (doc.fonts?.load) {
+        const fam = `"${activeFont}"`;
+        const queries: Promise<FontFace[]>[] = [
+          doc.fonts.load(`400 12px ${fam}`),
+          doc.fonts.load(`600 12px ${fam}`),
+          doc.fonts.load(`700 12px ${fam}`),
+          doc.fonts.load(`800 14px ${fam}`),
+        ];
+        if (activeFont !== 'Vazirmatn') {
+          queries.push(doc.fonts.load('700 12px "Vazirmatn"'));
+        }
+        await Promise.allSettled(queries);
+      }
+      if (doc.fonts?.ready) {
+        await doc.fonts.ready;
+      }
+    } catch {
+      // proceed safely even if font API is restricted
+    }
+  };
+
+  await Promise.race([
+    loadTask(),
+    new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+  ]);
 }

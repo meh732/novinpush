@@ -19,6 +19,11 @@ import {
   renderGarmentTagRowsPngDataUrls,
 } from '../../utils/garmentTagPdf';
 import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
+import {
+  GOOGLE_PERSIAN_FONTS_HREF,
+  getActiveAppFontStack,
+  waitForActiveAppFont,
+} from '../../utils/appFonts';
 import { getApiUrl } from '../../utils/apiConfig';
 import { getAuthHeaders } from '../../utils/authSessionStore';
 import {
@@ -560,6 +565,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   <meta charset="UTF-8" />
   <title></title>
   <link rel="stylesheet" href="${origin}/fonts/vazirmatn.css" />
+  <link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
   <style>
     @page {
       size: ${pageSizeCss};
@@ -577,7 +583,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       ${singleRollRow ? `height: ${rowPageHeightMm}mm; overflow: hidden;` : ''}
       background: #ffffff;
       color: #000000;
-      font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+      font-family: ${getActiveAppFontStack()};
       display: block;
       vertical-align: top;
     }
@@ -785,15 +791,10 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       }
     };
 
-    // Keep font wait short (<= 220ms) so Chromium never loses user-gesture activation
-    const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
-    if (fontsReady) {
-      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 220))])
-        .then(() => requestAnimationFrame(triggerPrint))
-        .catch(() => requestAnimationFrame(triggerPrint));
-    } else {
-      setTimeout(triggerPrint, 80);
-    }
+    // Wait for the selected Persian font weights to finish loading inside the print iframe
+    waitForActiveAppFont(doc, 750)
+      .then(() => requestAnimationFrame(triggerPrint))
+      .catch(() => requestAnimationFrame(triggerPrint));
   };
 
   const printTagsSmart = async (tagsToPrint: ExpandedTagEntry[]) => {
@@ -1652,7 +1653,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                           <div
                             key={tag.key}
                             className="border border-[#D4D4CC] rounded-lg p-1.5 bg-white flex flex-col items-center justify-center text-center min-w-0"
-                            style={{ gap: `${Math.max(1, lineGapMm * 3)}px` }}
+                            style={{ gap: `${Math.max(1, lineGapMm * 3)}px`, fontFamily: getActiveAppFontStack() }}
                           >
                             {showStoreName && (
                               <div

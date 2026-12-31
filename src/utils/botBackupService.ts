@@ -14,6 +14,7 @@ import {
   renderHtmlToPdfBase64,
   renderHtmlToPngBase64,
 } from './reportExportUtils';
+import { GOOGLE_PERSIAN_FONTS_HREF, getActiveAppFontStack } from './appFonts';
 
 export type { BotGroupChannel };
 
@@ -461,9 +462,10 @@ export function buildBlindBijakHtml(dispatchOrder: DispatchOrder, companyName: s
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="${getLocalFontLink()}" />
+<link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
 <title>بیجک انبار بدون فی #${dispatchOrder.dispatchNumber}</title>
 <style>
-  * { box-sizing: border-box; font-family: 'Vazirmatn', Tahoma, sans-serif; }
+  * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
   body { margin: 0; padding: 14px; background: #ffffff; color: #171717; direction: rtl; width: 820px; }
   .box { border: 2px solid #0B463E; border-radius: 10px; overflow: hidden; background: #fff; }
   .hdr { background: #0B463E; color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; }
@@ -670,9 +672,10 @@ export function buildFinalizedExitNoPriceHtml(
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="${getLocalFontLink()}" />
+<link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
 <title>وزن خروجی نهایی حواله #${dispatchOrder.dispatchNumber}</title>
 <style>
-  * { box-sizing: border-box; font-family: 'Vazirmatn', Tahoma, sans-serif; }
+  * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
   body { margin: 0; padding: 14px; background: #ffffff; color: #171717; direction: rtl; width: 900px; }
   .box { border: 2px solid #0F5C52; border-radius: 10px; overflow: hidden; background: #fff; }
   .hdr { background: linear-gradient(135deg, #0B463E 0%, #0F5C52 100%); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; }
@@ -864,9 +867,10 @@ export function buildFinalInvoiceHtml(
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="${getLocalFontLink()}" />
+<link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
 <title>فاکتور فروش نهایی شماره ${invoice.invoiceNumber}</title>
 <style>
-  * { box-sizing: border-box; font-family: 'Vazirmatn', Tahoma, sans-serif; }
+  * { box-sizing: border-box; font-family: ${getActiveAppFontStack()}; }
   body { margin: 0; direction: rtl; padding: 14px; color: #171717; background: #fff; width: 794px; }
   .sheet { border: 2px solid #0B463E; border-radius: 10px; overflow: hidden; }
   .hdr { background: #0B463E; color: #fff; display: flex; justify-content: space-between; padding: 14px 18px; }
@@ -1190,7 +1194,8 @@ export async function dispatchDebtorsCreditorsToBots(
     .join('');
 
   const htmlDoc = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><title>${escapeHtml(modeTitle)}</title>
-    <style>body{font-family:Tahoma,sans-serif;padding:20px;color:#171717;background:#fff}h2{margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}th,td{border:1px solid #d4d4ce;padding:7px 8px;text-align:right}th{background:#f4f4f0}</style>
+    <link rel="stylesheet" href="${getLocalFontLink()}" /><link rel="stylesheet" href="${GOOGLE_PERSIAN_FONTS_HREF}" />
+    <style>body{font-family:${getActiveAppFontStack()};padding:20px;color:#171717;background:#fff}h2{margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}th,td{border:1px solid #d4d4ce;padding:7px 8px;text-align:right}th{background:#f4f4f0}</style>
     </head><body>
     <h2>${escapeHtml(modeTitle)}</h2>
     <div>${escapeHtml(params.companyName)} — تاریخ: ${escapeHtml(params.dateStr)}</div>

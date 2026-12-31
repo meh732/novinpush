@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import JsBarcode from 'jsbarcode';
+import { getActiveAppFontStack, waitForActiveAppFont } from './appFonts';
 
 export interface ExactTagPdfItem {
   title: string;
@@ -82,7 +83,7 @@ function renderTextLineDataUrl(
   ctx.fillStyle = opts.color || '#000000';
   ctx.textBaseline = 'middle';
   const weight = opts.fontWeight || '700';
-  const family = opts.fontFamily || "'Vazirmatn', 'Tahoma', sans-serif";
+  const family = opts.fontFamily || getActiveAppFontStack();
   ctx.font = `${weight} ${fontPx}px ${family}`;
 
   // Auto-shrink font slightly if a long product title exceeds the sticker width
@@ -196,16 +197,9 @@ export async function exportGarmentTagsExactPdf(
 
   if (!tags || tags.length === 0) return false;
 
-  // Ensure bundled offline Vazirmatn font is loaded before rendering to canvas
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    try {
-      await Promise.race([
-        document.fonts.ready,
-        new Promise((resolve) => setTimeout(resolve, 600)),
-      ]);
-    } catch {
-      // Proceed even if font readiness promise rejects
-    }
+  // Ensure active Persian font is loaded before rendering to canvas
+  if (typeof document !== 'undefined') {
+    await waitForActiveAppFont(document, 800);
   }
 
   const safeCols = Math.max(1, Math.min(4, Math.round(colsPerRow) || 3));
@@ -351,7 +345,7 @@ export async function exportGarmentTagsExactPdf(
           heightMm: footerH,
           fontSizeMm: showPrice ? priceFontMm : codeFontMm,
           fontWeight: '800',
-          fontFamily: showPrice ? "'Vazirmatn', 'Tahoma', sans-serif" : 'monospace',
+          fontFamily: showPrice ? getActiveAppFontStack() : 'monospace',
           color: '#000000',
           direction: showPrice ? 'rtl' : 'ltr',
         });
@@ -478,7 +472,7 @@ function drawTextOntoCanvas(
   ctx.fillStyle = opts.color || '#000000';
   ctx.textBaseline = 'middle';
   const weight = opts.fontWeight || '700';
-  const family = opts.fontFamily || "'Vazirmatn', 'Tahoma', sans-serif";
+  const family = opts.fontFamily || getActiveAppFontStack();
   let activeFontPx = opts.fontPx;
   ctx.font = `${weight} ${activeFontPx}px ${family}`;
   const maxW = Math.max(8, opts.widthPx - 2);
@@ -534,16 +528,7 @@ export async function renderGarmentTagRowsPngDataUrls(
 
   if (!tags || tags.length === 0 || typeof document === 'undefined') return [];
 
-  if (document.fonts?.ready) {
-    try {
-      await Promise.race([
-        document.fonts.ready,
-        new Promise((resolve) => setTimeout(resolve, 600)),
-      ]);
-    } catch {
-      // proceed
-    }
-  }
+  await waitForActiveAppFont(document, 800);
 
   // 203 DPI thermal head density (~8 px/mm)
   const pxPerMm = 8;
@@ -682,7 +667,7 @@ export async function renderGarmentTagRowsPngDataUrls(
             heightPx: footerH,
             fontPx: (showPrice ? priceFontMm : codeFontMm) * pxPerMm,
             fontWeight: '800',
-            fontFamily: showPrice ? "'Vazirmatn', 'Tahoma', sans-serif" : 'monospace',
+            fontFamily: showPrice ? getActiveAppFontStack() : 'monospace',
             color: '#000000',
             direction: showPrice ? 'rtl' : 'ltr',
           });

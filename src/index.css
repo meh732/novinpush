@@ -15,14 +15,20 @@
   --app-font-family: 'Vazirmatn', 'IRANSans', 'Segoe UI', 'Tahoma', system-ui, -apple-system, sans-serif;
 }
 
+/* Unlayered so it overrides Tailwind v4 @layer utilities (.font-sans / .font-mono) while still letting inline style={{ fontFamily }} previews win */
+html,
+body,
+#root,
+.font-sans,
+.font-mono,
+.print-page {
+  font-family: var(--app-font-family);
+}
+
 @layer base {
   * {
     font-family: var(--app-font-family);
     box-sizing: border-box;
-  }
-
-  .font-sans {
-    font-family: var(--app-font-family) !important;
   }
 
   html, body, #root {

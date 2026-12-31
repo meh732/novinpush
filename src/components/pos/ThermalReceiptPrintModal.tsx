@@ -28,6 +28,7 @@ import {
 import {
   GOOGLE_PERSIAN_FONTS_HREF,
   getActiveAppFontStack,
+  waitForActiveAppFont,
 } from '../../utils/appFonts';
 
 interface ThermalReceiptPaperProps {
@@ -156,6 +157,7 @@ export const ThermalReceiptPaper: React.FC<ThermalReceiptPaperProps> = ({
       dir="rtl"
       style={{
         width: `${previewWidthPx}px`,
+        fontFamily: getActiveAppFontStack(),
         fontSize: `${previewBasePx}px`,
         lineHeight: resolvedLayout.lineHeight,
         paddingLeft: `${previewPadXPx}px`,
@@ -1216,14 +1218,9 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       }
     };
 
-    const fontsReady = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
-    if (fontsReady) {
-      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 220))])
-        .then(() => requestAnimationFrame(triggerPrint))
-        .catch(() => requestAnimationFrame(triggerPrint));
-    } else {
-      setTimeout(triggerPrint, 80);
-    }
+    waitForActiveAppFont(doc, 750)
+      .then(() => requestAnimationFrame(triggerPrint))
+      .catch(() => requestAnimationFrame(triggerPrint));
   };
 
   useEffect(() => {
