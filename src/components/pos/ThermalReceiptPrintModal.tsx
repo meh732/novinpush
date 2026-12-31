@@ -946,7 +946,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       width: ${printInnerMm}mm;
       max-width: ${printInnerMm}mm;
       margin: 0 auto;
-      padding: 1mm 1mm 5mm 1mm;
+      padding: 0 1mm 0 1mm;
       background: #ffffff;
     }
     #thermal-receipt-box {
@@ -1056,11 +1056,23 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       white-space: pre-wrap;
       line-height: 1.3;
     }
+    /* Forces thermal printhead to advance ~24mm past the tear-bar/cutter blade so footer is never trapped inside */
+    #xp-feed-anchor {
+      height: ${paperMm === 58 ? 18 : 24}mm;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      font-size: 6px;
+      font-weight: 900;
+      line-height: 1;
+      color: #000000;
+    }
   </style>
 </head>
 <body>
   <div id="thermal-sheet">
     ${innerHtml}
+    <div id="xp-feed-anchor">·</div>
   </div>
 </body>
 </html>`;
