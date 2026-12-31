@@ -246,6 +246,8 @@ const ALL_SCOPES = [
   'read:cheques',
   'read:reports',
   'proxy:outbound',
+  'mcp:read',
+  'mcp:write',
 ];
 
 function sanitizeHeaderName(raw) {
@@ -1220,4 +1222,8 @@ module.exports = {
   validateSafeUpstreamUrl,
   encryptSecret,
   decryptSecret,
+  sha256Hex,
+  safeEqualHex,
+  createSlidingRateLimiter,
+  ALL_SCOPES,
 };

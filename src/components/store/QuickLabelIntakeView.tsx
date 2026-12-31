@@ -19,6 +19,7 @@ import {
   extractScanCandidates,
   findProductByScanCode,
   normalizeLookupText,
+  sanitizeBarcodeValue,
 } from '../../utils/productSearch';
 import { BarcodeCameraScannerModal } from '../pos/BarcodeCameraScannerModal';
 import {
@@ -173,7 +174,20 @@ export const QuickLabelIntakeView: React.FC = () => {
 
   const [invoiceDate, setInvoiceDate] = useState(getCurrentShamsiDate());
   const [settlementMode, setSettlementMode] = useState<'credit' | 'cash' | 'bank'>('credit');
-  const [instantInvoiceMode, setInstantInvoiceMode] = useState(false);
+  // Default to instant mode so every added old QR/barcode immediately enters warehouse stock & becomes sellable in POS.
+  // If user already has an uncommitted draft queue from a previous batch session, keep batch mode visible so they can commit it.
+  const [instantInvoiceMode, setInstantInvoiceMode] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.queue) && parsed.queue.length > 0) return false;
+      }
+    } catch {
+      // ignore
+    }
+    return true;
+  });
   const [autoMarkupPercent, setAutoMarkupPercent] = useState<number>(0);
   const [keepPricesForNext, setKeepPricesForNext] = useState(false);
 
@@ -328,19 +342,29 @@ export const QuickLabelIntakeView: React.FC = () => {
       const supplier = resolveSupplier();
       const catFallback = resolveCategory();
       const existingCodes = new Set<string>(products.map((p) => p.code.toUpperCase()));
+      const newlyCreatedByBarcode = new Map<string, Product>();
+      const newlyCreatedByCode = new Map<string, Product>();
 
       const invoiceItems: InvoiceItem[] = itemsToCommit.map((entry) => {
+        const cleanEntryBarcode = sanitizeBarcodeValue(entry.barcode);
+        const normBarcode = normalizeLookupText(cleanEntryBarcode);
+        const normCode = normalizeLookupText(entry.code);
+
         let targetProduct: Product | undefined = entry.existingProductId
           ? products.find((p) => p.id === entry.existingProductId)
-          : findProductByScanCode(products, entry.barcode) || undefined;
+          : (normBarcode && newlyCreatedByBarcode.get(normBarcode)) ||
+            (normCode && newlyCreatedByCode.get(normCode)) ||
+            findProductByScanCode(products, cleanEntryBarcode) ||
+            undefined;
 
         if (!targetProduct) {
-          const finalCode = entry.code.trim() || deriveShortUnderCode(entry.barcode, existingCodes);
+          const finalCode =
+            sanitizeBarcodeValue(entry.code) || deriveShortUnderCode(cleanEntryBarcode, existingCodes);
           existingCodes.add(finalCode.toUpperCase());
           // Create product with 0 stock because addInvoice('purchase') immediately increments stockQuantity by entry.quantity!
           targetProduct = addProduct({
             code: finalCode,
-            barcode: entry.barcode.trim(),
+            barcode: cleanEntryBarcode,
             title: entry.title.trim(),
             categoryId: entry.categoryId || catFallback.id,
             categoryTitle: entry.categoryTitle || catFallback.title,
@@ -353,11 +377,13 @@ export const QuickLabelIntakeView: React.FC = () => {
             reorderPoint: 3,
             description: `ثبت سریع با اسکن لیبل قدیمی (${supplier.name})`,
           });
+          if (normBarcode) newlyCreatedByBarcode.set(normBarcode, targetProduct);
+          newlyCreatedByCode.set(normalizeLookupText(finalCode), targetProduct);
         } else {
           // Keep existing product updated with latest barcode/prices
           updateProduct(targetProduct.id, {
             title: entry.title.trim() || targetProduct.title,
-            barcode: entry.barcode.trim() || targetProduct.barcode,
+            barcode: cleanEntryBarcode || targetProduct.barcode,
             buyPrice: entry.buyPrice > 0 ? entry.buyPrice : targetProduct.buyPrice,
             salePrice: entry.salePrice > 0 ? entry.salePrice : targetProduct.salePrice,
           });
@@ -438,7 +464,7 @@ export const QuickLabelIntakeView: React.FC = () => {
   // Handle scanning an old barcode/QR label
   const handleProcessScannedLabel = useCallback(
     (rawScanned: string) => {
-      const trimmed = rawScanned.trim();
+      const trimmed = sanitizeBarcodeValue(rawScanned);
       if (!trimmed) return;
 
       const candidates = extractScanCandidates(trimmed);
@@ -547,7 +573,7 @@ export const QuickLabelIntakeView: React.FC = () => {
     (e?: React.FormEvent) => {
       if (e) e.preventDefault();
 
-      const cleanBarcode = barcodeInput.trim();
+      const cleanBarcode = sanitizeBarcodeValue(barcodeInput);
       const cleanTitle = titleInput.trim();
       const parsedQty = Math.max(1, parseNumberFromInput(qtyInput) || 1);
       const parsedBuy = Math.max(0, buyPriceInput);
@@ -592,9 +618,9 @@ export const QuickLabelIntakeView: React.FC = () => {
           playIntakeBeep(true);
           showToast(
             'ok',
-            `کالای «${cleanTitle}» (${toPersianDigits(parsedQty)} عدد) تعریف شد و فاکتور خرید #${toPersianDigits(
+            `کالای «${cleanTitle}» (${toPersianDigits(parsedQty)} عدد) با بارکد «${cleanBarcode}» وارد موجودی انبار شد، فاکتور خرید #${toPersianDigits(
               created.invoiceNumber
-            )} خودکار ثبت گردید.`
+            )} ثبت گردید و الان در صندوق قابل فروش است.`
           );
         }
         resetEntryForm(keepPricesForNext);
@@ -713,17 +739,6 @@ export const QuickLabelIntakeView: React.FC = () => {
           <div className="inline-flex items-center p-1 bg-[#EFEFEA] rounded-xl gap-1 self-start lg:self-auto">
             <button
               type="button"
-              onClick={() => setInstantInvoiceMode(false)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
-                !instantInvoiceMode
-                  ? 'bg-white text-[#171717] shadow-2xs ring-1 ring-black/5'
-                  : 'text-[#5C5C57] hover:text-[#171717]'
-              }`}
-            >
-              پارت فوق‌سریع (جمع و ثبت یک فاکتور خرید)
-            </button>
-            <button
-              type="button"
               onClick={() => setInstantInvoiceMode(true)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                 instantInvoiceMode
@@ -731,10 +746,40 @@ export const QuickLabelIntakeView: React.FC = () => {
                   : 'text-[#5C5C57] hover:text-[#171717]'
               }`}
             >
-              ثبت آنی فاکتور خرید برای هر قلم
+              ثبت آنی در انبار و صندوق (پیشنهادی)
+            </button>
+            <button
+              type="button"
+              onClick={() => setInstantInvoiceMode(false)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                !instantInvoiceMode
+                  ? 'bg-white text-[#171717] shadow-2xs ring-1 ring-black/5'
+                  : 'text-[#5C5C57] hover:text-[#171717]'
+              }`}
+            >
+              صف پارت (چند لیبل با یک فاکتور خرید)
             </button>
           </div>
         </div>
+
+        {queue.length > 0 && (
+          <div className="p-3 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-start gap-2 text-[#92400E] font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+              <span>
+                {toPersianDigits(queue.length)} کالا ({toPersianDigits(batchStats.totalPieces)} عدد) هنوز در صف پیش‌نویس است و به انبار و صندوق فروش اضافه نشده!
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCommitBatchPurchaseInvoice}
+              className="px-3.5 py-2 rounded-lg bg-[#0F5C52] hover:bg-[#0B463E] text-white font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition"
+            >
+              <FileCheck2 className="w-4 h-4" />
+              <span>همین الان به انبار و صندوق اضافه کن</span>
+            </button>
+          </div>
+        )}
 
         {/* Sticky Session Selectors */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-2 border-t border-[#EFEFEA]">

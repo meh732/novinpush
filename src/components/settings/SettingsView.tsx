@@ -38,6 +38,8 @@ import {
 import { BackupManagerModal } from '../backup/BackupManagerModal';
 import { YearEndClosingModal } from '../yearEnd/YearEndClosingModal';
 import { ApiProxySecuritySection } from './ApiProxySecuritySection';
+import { McpServerSection } from './McpServerSection';
+import { TwoStepDataWipeModal } from './TwoStepDataWipeModal';
 import { useAuth } from '../../context/AuthContext';
 import type { ElectronServerStatus } from '../../vite-env';
 import type { BotGroupChannel } from '../../types/accounting';
@@ -50,7 +52,7 @@ export const SettingsView: React.FC = () => {
     updateSettings,
     exportDatabaseSQL,
     importDatabaseSQL,
-    resetToDefaultData,
+    clearAllDataToZero,
     autoBackupSnapshots,
     financialYears,
     createNewFinancialYear,
@@ -60,6 +62,15 @@ export const SettingsView: React.FC = () => {
     botBackupLogs,
     syncMutations,
     refreshServerDiagnostics,
+    invoices,
+    vouchers,
+    expenses,
+    cheques,
+    products,
+    contacts,
+    bankAccounts,
+    cashRegisterClosings,
+    warehouseReceipts,
   } = useAccounting();
 
   const [companyName, setCompanyName] = useState(settings.companyName || 'حسابداری مِه');
@@ -1683,53 +1694,61 @@ export const SettingsView: React.FC = () => {
 
           <div className="bg-white rounded-2xl border border-[#FECACA] p-4 space-y-2.5">
             <div className="font-bold text-[#B91C1C] text-xs flex items-center gap-1.5 border-b border-[#FEE2E2] pb-2">
-              <RefreshCw className="w-4 h-4 text-[#B91C1C]" />
-              <span>بازنشانی به اطلاعات اولیه</span>
+              <Trash2 className="w-4 h-4 text-[#B91C1C]" />
+              <span>خام‌سازی اطلاعات سامانه</span>
             </div>
             <p className="text-[#5C5C57] text-[11px] leading-relaxed">
-              بازگرداندن کلیه اطلاعات به حالت پیش‌فرض (یک نسخه بکاپ ایمنی قبل از بازنشانی ذخیره خواهد شد).
+              پاکسازی کامل دیتا برای شروع از صفر (یا فقط حذف اسناد و فاکتورها با حفظ کالاها و اشخاص). این عملیات دارای <strong className="text-[#991B1B]">تایید دو مرحله‌ای</strong> است و قبل از اجرا اسنپ‌شات ایمنی ذخیره می‌شود.
             </p>
-            {confirmResetOpen ? (
-              <div className="p-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl space-y-2">
-                <p className="text-[11px] text-[#991B1B] font-semibold">
-                  آیا از بازنشانی کل اطلاعات پایگاه‌داده اطمینان دارید؟
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetToDefaultData();
-                      setConfirmResetOpen(false);
-                      setSqlFeedback({ type: 'success', text: 'اطلاعات سامانه با موفقیت به حالت استاندارد بازنشانی شد.' });
-                    }}
-                    className="flex-1 py-1.5 px-2.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-lg text-[11px] font-semibold transition"
-                  >
-                    بله، بازنشانی شود
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetOpen(false)}
-                    className="flex-1 py-1.5 px-2.5 bg-white text-[#5C5C57] border border-[#E5E5DF] hover:bg-[#F7F7F5] rounded-lg text-[11px] font-semibold transition"
-                  >
-                    انصراف
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmResetOpen(true)}
-                className="w-full py-2 px-3 bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-xl font-semibold transition"
-              >
-                بازنشانی دیتابیس
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setConfirmResetOpen(true)}
+              className="w-full py-2 px-3 bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-xl font-semibold transition flex items-center justify-center gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>شروع خام‌سازی با تایید دو مرحله‌ای</span>
+            </button>
           </div>
         </div>
       </div>
 
+      {/* Model Context Protocol (MCP) Server for Gemini & AI Automation (Admin Only) */}
+      {isAdmin && <McpServerSection />}
+
       {/* Secure Server-Side API Proxy Gateway (Admin Only) */}
       {isAdmin && <ApiProxySecuritySection />}
+
+      {/* Two-Step Raw Data Wipe Confirmation Modal */}
+      {confirmResetOpen && (
+        <TwoStepDataWipeModal
+          counts={{
+            invoices: invoices.length,
+            vouchers: vouchers.length,
+            expenses: expenses.length,
+            cheques: cheques.length,
+            products: products.length,
+            contacts: contacts.length,
+            bankAccounts: bankAccounts.length,
+            cashClosings: cashRegisterClosings.length,
+            warehouseReceipts: warehouseReceipts.length,
+          }}
+          onDownloadSafetyBackup={exportDatabaseSQL}
+          onConfirmWipe={async (mode) => {
+            const res = await clearAllDataToZero(mode);
+            if (res.ok) {
+              setSqlFeedback({
+                type: 'success',
+                text:
+                  mode === 'transactions_only'
+                    ? 'تمام فاکتورها، اسناد، هزینه‌ها، چک‌ها و بستن صندوق‌ها پاکسازی شد و کالاها/اشخاص حفظ شدند.'
+                    : 'پایگاه‌داده با موفقیت به صورت کامل خام‌سازی شد و آماده شروع از صفر است.',
+              });
+            }
+            return res;
+          }}
+          onClose={() => setConfirmResetOpen(false)}
+        />
+      )}
 
       {/* Backup Modal */}
       {isBackupModalOpen && (

@@ -76,7 +76,7 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
     settings,
   } = useAccounting();
 
-  const [tab, setTab] = useState<'warehouse' | 'financial'>('warehouse');
+  const [tab, setTab] = useState<'warehouse' | 'financial'>('financial');
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
@@ -470,12 +470,21 @@ export const ProductCardexModal: React.FC<ProductCardexModalProps> = ({ product:
                   <div>نام کالا: <strong>{product.title}</strong></div>
                   <div>گروه کالا: <span>{product.categoryTitle || 'کالای عمومی'}</span></div>
                   <div>واحد سنجش: <span>{product.unit}</span></div>
-                  <div>
-                    موجودی دارای لیبل QR:{' '}
-                    <span className="font-mono font-bold text-[#0F5C52]">
-                      {whCardex.inStockLabelsCount} طاقه ({fmtQty(whCardex.inStockLabelsWeight)} {product.unit})
-                    </span>
-                  </div>
+                  {whCardex.inStockLabelsCount > 0 ? (
+                    <div>
+                      موجودی دارای لیبل QR:{' '}
+                      <span className="font-mono font-bold text-[#0F5C52]">
+                        {whCardex.inStockLabelsCount} عدد ({fmtQty(whCardex.inStockLabelsWeight)} {product.unit})
+                      </span>
+                    </div>
+                  ) : (
+                    <div>
+                      بارکد کالا:{' '}
+                      <span className="font-mono font-bold text-[#0F5C52]" dir="ltr">
+                        {product.barcode || product.code}
+                      </span>
+                    </div>
+                  )}
                   {tab === 'financial' && (
                     <>
                       <div>آخرین قیمت خرید: <span className="font-mono font-bold">{formatCurrency(effectiveBuyPrice, settings.currency)}</span></div>

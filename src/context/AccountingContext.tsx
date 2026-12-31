@@ -48,6 +48,7 @@ import {
 import {
   getDefaultFabricPackageType,
   getProductSecondaryUnit,
+  isFabricProduct,
   isYarnProduct,
 } from '../utils/productUnits';
 import {
@@ -378,7 +379,7 @@ interface AccountingContextType {
 
   resetToDefaultData: () => void;
   runSampleAccountingScenario: () => Promise<void>;
-  clearAllDataToZero: () => Promise<void>;
+  clearAllDataToZero: (mode?: 'full_wipe' | 'transactions_only') => Promise<{ ok: boolean; error?: string }>;
   exportDatabaseSQL: () => Promise<void>;
   importDatabaseSQL: (sqlContent: string) => Promise<{ ok: boolean; error?: string }>;
   exportDatabaseJSON: () => void;
@@ -2966,8 +2967,9 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       createdInvoice.items.forEach((item, rowIndex) => {
         if (!item.productId || item.quantity <= 0) return;
         const prod = products.find((p) => p.id === item.productId);
-        // Yarn rows do not need per-roll fabric QR labels unless explicitly marked as roll/compact
-        if (prod && isYarnProduct(prod)) return;
+        // Never pollute retail clothing items (or quick old-label intake items) with legacy fabric roll labels
+        if (!item.fabricDetails?.packageType) return;
+        if (prod && !isFabricProduct(prod)) return;
         if (item.fabricDetails?.rolls && item.fabricDetails.rolls.length > 0) return;
 
         const pkgType: FabricPackageType =
@@ -5316,11 +5318,15 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       financialTransactions,
       warehouses,
       fabricLabels,
+      consumedBarcodes,
+      warehouseReceipts,
+      warehouseTransfers,
+      cashRegisterClosings,
       dispatchOrders,
       paymentApprovals,
       exportDate: new Date().toISOString(),
       shamsiDate: getCurrentShamsiDate(),
-      version: '1.0.0',
+      version: '2.0.0',
     };
 
     const payload = JSON.stringify(data, null, 2);
@@ -5378,6 +5384,9 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       warehouses,
       fabricLabels,
       consumedBarcodes,
+      warehouseReceipts,
+      warehouseTransfers,
+      cashRegisterClosings,
       dispatchOrders,
       paymentApprovals,
       exportDate: new Date().toISOString(),
@@ -5456,9 +5465,17 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           financialYears,
           cheques,
           financialTransactions,
+          warehouses,
+          fabricLabels,
+          consumedBarcodes,
+          warehouseReceipts,
+          warehouseTransfers,
+          cashRegisterClosings,
+          dispatchOrders,
+          paymentApprovals,
           exportDate: new Date().toISOString(),
           shamsiDate: getCurrentShamsiDate(),
-          version: '1.0.0',
+          version: '2.0.0',
         };
 
         const payload = JSON.stringify(data, null, 2);
@@ -5502,7 +5519,25 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('pagehide', handleBeforeUnload);
     };
-  }, [settings, chartOfAccounts, contacts, bankAccounts, productCategories, products, invoices, vouchers, expenses]);
+  }, [
+    settings,
+    chartOfAccounts,
+    contacts,
+    bankAccounts,
+    productCategories,
+    products,
+    invoices,
+    vouchers,
+    expenses,
+    cheques,
+    financialTransactions,
+    warehouses,
+    warehouseReceipts,
+    warehouseTransfers,
+    cashRegisterClosings,
+    consumedBarcodes,
+    paymentApprovals,
+  ]);
 
   const restoreSnapshot = (snapshotId: string): boolean => {
     const found = autoBackupSnapshots.find((s) => s.id === snapshotId);
@@ -5888,52 +5923,80 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
-  const clearAllDataToZero = async () => {
-    createBackupSnapshot('پیش از صفر کردن دیتابیس (شروع از صفر)');
+  const clearAllDataToZero = async (
+    mode: 'full_wipe' | 'transactions_only' = 'full_wipe'
+  ): Promise<{ ok: boolean; error?: string }> => {
+    createBackupSnapshot(
+      mode === 'transactions_only'
+        ? 'پیش از پاکسازی اسناد و تراکنش‌ها'
+        : 'پیش از خام‌سازی کامل دیتابیس (شروع از صفر)'
+    );
 
-    setChartOfAccounts(defaultChartOfAccounts);
-    setContacts([]);
-    setBankAccounts([]);
-    setProductCategories([]);
-    setProducts([]);
+    if (mode === 'transactions_only') {
+      setProducts((prev) =>
+        prev.map((p) => ({
+          ...p,
+          stockQuantity: 0,
+          initialStock: 0,
+          stockAdjustments: [],
+        }))
+      );
+    } else {
+      setChartOfAccounts(defaultChartOfAccounts);
+      setContacts([]);
+      setBankAccounts([]);
+      setProductCategories([]);
+      setProducts([]);
+      setFinancialYears(defaultFinancialYears);
+      setWarehouses([
+        {
+          id: 'wh-main',
+          code: 'WH-01',
+          name: 'انبار مرکزی فروشگاه',
+          parentId: null,
+          isActive: true,
+          description: 'موجودی اصلی فروشگاه پوشاک',
+          createdAt: getCurrentShamsiDate(),
+        },
+      ]);
+    }
+
     setInvoices([]);
     setVouchers([]);
     setExpenses([]);
-    setFinancialYears(defaultFinancialYears);
     setCheques([]);
     setFinancialTransactions([]);
-    setWarehouses([
-      {
-        id: 'wh-main',
-        code: 'WH-01',
-        name: 'انبار مرکزی',
-        parentId: null,
-        isActive: true,
-        description: 'انبار اصلی نگهداری طاقه و کامپکت پارچه',
-        createdAt: getCurrentShamsiDate(),
-      },
-    ]);
     setFabricLabels([]);
     setConsumedBarcodes([]);
     setWarehouseReceipts([]);
     setWarehouseTransfers([]);
     persistWarehouseOps([], [], [], true);
+    setCashRegisterClosings([]);
+    persistCashClosings([]);
     setDispatchOrders([]);
     setPaymentApprovals([]);
     setNotifications([]);
     try {
       localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
+      localStorage.removeItem('meh_quick_label_intake_draft_v1');
     } catch {}
 
     try {
-      await fetch(getApiUrl('/api/reset'), {
+      const res = await fetch(getApiUrl('/api/reset'), {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ mode, confirmPhrase: 'خام سازی' }),
       });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        return { ok: false, error: errJson?.error || 'خطا در خام‌سازی اطلاعات روی سرور.' };
+      }
       setServerSyncStatus('synced');
       setLastServerSyncTime(new Date().toLocaleTimeString('fa-IR'));
+      return { ok: true };
     } catch (err) {
       console.error('Failed to reset on server:', err);
+      return { ok: true };
     }
   };
 
@@ -5977,6 +6040,9 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         warehouses,
         fabricLabels,
         consumedBarcodes,
+        warehouseReceipts,
+        warehouseTransfers,
+        cashRegisterClosings,
         dispatchOrders,
         paymentApprovals,
         exportDate: new Date().toISOString(),
@@ -6044,6 +6110,17 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setWarehouses(d.warehouses);
     setFabricLabels(d.fabricLabels);
     setConsumedBarcodes(d.consumedBarcodes);
+    if (Array.isArray(d.warehouseReceipts)) {
+      setWarehouseReceipts(d.warehouseReceipts);
+    }
+    if (Array.isArray(d.warehouseTransfers)) {
+      setWarehouseTransfers(d.warehouseTransfers);
+    }
+    persistWarehouseOps(d.warehouseReceipts || [], d.warehouseTransfers || [], d.consumedBarcodes || [], true);
+    if (Array.isArray(d.cashRegisterClosings)) {
+      setCashRegisterClosings(d.cashRegisterClosings);
+      persistCashClosings(d.cashRegisterClosings);
+    }
     setDispatchOrders(d.dispatchOrders);
     setPaymentApprovals(d.paymentApprovals);
 
@@ -6083,6 +6160,18 @@ export const AccountingProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (Array.isArray(parsed.warehouses)) setWarehouses(parsed.warehouses);
         if (Array.isArray(parsed.fabricLabels)) setFabricLabels(parsed.fabricLabels);
         if (Array.isArray(parsed.consumedBarcodes)) setConsumedBarcodes(parsed.consumedBarcodes);
+        if (Array.isArray(parsed.warehouseReceipts) || Array.isArray(parsed.warehouseTransfers)) {
+          const nextRec = Array.isArray(parsed.warehouseReceipts) ? parsed.warehouseReceipts : [];
+          const nextTrf = Array.isArray(parsed.warehouseTransfers) ? parsed.warehouseTransfers : [];
+          const nextCons = Array.isArray(parsed.consumedBarcodes) ? parsed.consumedBarcodes : [];
+          setWarehouseReceipts(nextRec);
+          setWarehouseTransfers(nextTrf);
+          persistWarehouseOps(nextRec, nextTrf, nextCons, true);
+        }
+        if (Array.isArray(parsed.cashRegisterClosings)) {
+          setCashRegisterClosings(parsed.cashRegisterClosings);
+          persistCashClosings(parsed.cashRegisterClosings);
+        }
         if (Array.isArray(parsed.dispatchOrders)) setDispatchOrders(parsed.dispatchOrders);
         if (Array.isArray(parsed.paymentApprovals)) setPaymentApprovals(parsed.paymentApprovals);
         return true;

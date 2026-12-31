@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 export const ExpensesView: React.FC = () => {
-  const { expenses, deleteExpense, chartOfAccounts, settings } = useAccounting();
+  const { expenses, vouchers, deleteExpense, chartOfAccounts, settings } = useAccounting();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
@@ -34,7 +34,14 @@ export const ExpensesView: React.FC = () => {
     return matchCat && matchSearch;
   });
 
+  const voucherNumberById = React.useMemo(() => {
+    const map = new Map<string, number>();
+    vouchers.forEach((v) => map.set(v.id, v.voucherNumber));
+    return map;
+  }, [vouchers]);
+
   const totalExpenseSum = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const filteredExpenseSum = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
 
   const handleDelete = (exp: Expense) => {
     deleteExpense(exp.id);
@@ -125,16 +132,30 @@ export const ExpensesView: React.FC = () => {
             ))}
           </div>
 
-          {/* Search Box */}
-          <div className="relative w-full md:w-64">
-            <Search className="w-4 h-4 text-[#8A8A82] absolute right-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجوی شرح یا دریافت‌کننده..."
-              className="w-full pl-3 pr-9 py-2 text-xs bg-[#F7F7F5] border border-[#E5E5DF] rounded-xl outline-hidden focus:bg-white focus:border-[#0F5C52] transition"
-            />
+          {/* Category Dropdown (All 7xxxx expense accounts) + Search Box */}
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <select
+              value={selectedCategoryFilter}
+              onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+              className="py-2 px-3 text-xs bg-[#F7F7F5] border border-[#E5E5DF] rounded-xl outline-hidden focus:bg-white focus:border-[#0F5C52] transition"
+            >
+              <option value="all">همه سرفصل‌ها ({expenses.length})</option>
+              {expenseAccounts.map((acc) => (
+                <option key={acc.id} value={acc.code}>
+                  {acc.code} — {acc.title} ({expenses.filter((e) => e.accountCode === acc.code).length})
+                </option>
+              ))}
+            </select>
+            <div className="relative flex-1 md:w-64">
+              <Search className="w-4 h-4 text-[#8A8A82] absolute right-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="جستجوی شرح یا دریافت‌کننده..."
+                className="w-full pl-3 pr-9 py-2 text-xs bg-[#F7F7F5] border border-[#E5E5DF] rounded-xl outline-hidden focus:bg-white focus:border-[#0F5C52] transition"
+              />
+            </div>
           </div>
         </div>
 
@@ -167,7 +188,12 @@ export const ExpensesView: React.FC = () => {
                     <td className="py-3 px-4 font-semibold text-[#171717]">{exp.description}</td>
                     <td className="py-3 px-4 text-[#5C5C57]">{exp.accountTitle}</td>
                     <td className="py-3 px-4 text-[#171717]">
-                      {exp.sourceAccountTitle || (exp.paymentType === 'cash' ? 'صندوق' : 'بانک')}
+                      {exp.sourceAccountTitle ||
+                        (exp.paymentType === 'credit'
+                          ? 'نسیه / پرداختنی'
+                          : exp.paymentType === 'cash'
+                          ? 'صندوق'
+                          : 'بانک')}
                       {exp.trackingNumber && (
                         <span className="block text-[10px] text-[#8A8A82] font-mono tabular-nums mt-0.5">
                           پیگیری: {exp.trackingNumber}
@@ -179,7 +205,9 @@ export const ExpensesView: React.FC = () => {
                       {formatCurrency(exp.amount, settings.currency)}
                     </td>
                     <td className="py-3 px-4 text-center font-mono text-[11px] text-[#5C5C57] tabular-nums">
-                      {exp.voucherId ? `#${exp.voucherId.replace('vch-', '')}` : '—'}
+                      {exp.voucherId && voucherNumberById.has(exp.voucherId)
+                        ? `#${voucherNumberById.get(exp.voucherId)}`
+                        : '—'}
                     </td>
                     <td className="py-3 px-4 text-center">
                       <div className="flex items-center justify-center gap-1">
@@ -206,6 +234,19 @@ export const ExpensesView: React.FC = () => {
                 ))
               )}
             </tbody>
+            {filteredExpenses.length > 0 && (
+              <tfoot className="bg-[#FBFBF9] border-t border-[#E5E5DF] text-xs font-bold tabular-nums">
+                <tr>
+                  <td colSpan={5} className="py-2.5 px-4 text-right text-[#5C5C57]">
+                    جمع ردیف‌های نمایش‌داده‌شده ({filteredExpenses.length} مورد):
+                  </td>
+                  <td className="py-2.5 px-4 text-left font-mono text-[#B91C1C]">
+                    {formatCurrency(filteredExpenseSum, settings.currency)}
+                  </td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </PinchZoomReportWrapper>
       </div>

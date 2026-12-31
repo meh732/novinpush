@@ -16,7 +16,7 @@ interface ExpenseModalProps {
 }
 
 export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClose }) => {
-  const { chartOfAccounts, bankAccounts, addExpense, updateExpense, settings } = useAccounting();
+  const { chartOfAccounts, bankAccounts, contacts, addExpense, updateExpense, settings } = useAccounting();
 
   // Group 7 Expense Moein accounts (سرفصل‌های هزینه)
   const expenseAccounts = chartOfAccounts.filter((a) => a.code.startsWith('7') && a.level === 'moein');
@@ -28,16 +28,29 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
   );
   const [title, setTitle] = useState<string>(expenseToEdit?.title || expenseToEdit?.description || '');
   const [amount, setAmount] = useState<number>(expenseToEdit?.amount || 0);
+  const [settlementMode, setSettlementMode] = useState<'paid' | 'credit'>(
+    expenseToEdit?.paymentType === 'credit' ? 'credit' : 'paid'
+  );
   const [bankAccountId, setBankAccountId] = useState<string>(
     expenseToEdit?.sourceAccountId || activeBankAccounts[0]?.id || bankAccounts[0]?.id || ''
   );
+  const [beneficiary, setBeneficiary] = useState<string>(expenseToEdit?.beneficiary || '');
   const [trackingCode, setTrackingCode] = useState<string>(expenseToEdit?.trackingNumber || '');
   const [description, setDescription] = useState<string>(expenseToEdit?.description || '');
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const selectedExpenseAcc = expenseAccounts.find((a) => a.code === accountCode);
   const selectedBankAcc = bankAccounts.find((b) => b.id === bankAccountId);
-  const derivedPaymentType: 'cash' | 'bank' = selectedBankAcc?.type === 'cash' ? 'cash' : 'bank';
+
+  const getAccountKindLabel = (type?: string) =>
+    type === 'cash' ? 'صندوق نقدی' : type === 'pos' ? 'کارتخوان POS' : 'حساب بانکی';
+
+  const derivedPaymentType: 'cash' | 'bank' | 'credit' =
+    settlementMode === 'credit'
+      ? 'credit'
+      : selectedBankAcc?.type === 'cash'
+      ? 'cash'
+      : 'bank';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,8 +58,12 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
       setErrorMsg('لطفاً شرح هزینه و مبلغ معتبر بزرگ‌تر از صفر را وارد کنید.');
       return;
     }
-    if (!bankAccountId) {
-      setErrorMsg('لطفاً بانک یا صندوق پرداخت‌کننده را انتخاب کنید.');
+    if (settlementMode === 'paid' && !bankAccountId) {
+      setErrorMsg('لطفاً بانک، کارتخوان یا صندوق پرداخت‌کننده را انتخاب کنید.');
+      return;
+    }
+    if (settlementMode === 'credit' && !beneficiary.trim()) {
+      setErrorMsg('در ثبت هزینه نسیه/پرداختنی، نام شخص یا بستانکار (مثلاً موجر، پیمانکار...) الزامی است.');
       return;
     }
 
@@ -62,11 +79,13 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
       title: title.trim(),
       amount,
       paymentType: derivedPaymentType,
-      sourceAccountId: bankAccountId,
+      sourceAccountId: settlementMode === 'credit' ? '' : bankAccountId,
       sourceAccountTitle:
-        selectedBankAcc?.title || (derivedPaymentType === 'cash' ? 'صندوق نقدی' : 'حساب بانکی'),
-      trackingNumber: trackingCode.trim(),
-      beneficiary: '',
+        settlementMode === 'credit'
+          ? `بستانکار: ${beneficiary.trim()}`
+          : selectedBankAcc?.title || (derivedPaymentType === 'cash' ? 'صندوق نقدی' : 'حساب بانکی'),
+      trackingNumber: settlementMode === 'credit' ? '' : trackingCode.trim(),
+      beneficiary: beneficiary.trim(),
       description: finalDescription,
     };
 
@@ -89,7 +108,7 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
               {expenseToEdit ? 'ویرایش سند هزینه' : 'ثبت هزینه جدید'}
             </h3>
             <p className="text-[11px] text-[#5C5C57] truncate">
-              بدهکار: سرفصل هزینه · بستانکار: بانک یا صندوق انتخابی (صدور خودکار سند دوبل)
+              بدهکار: سرفصل هزینه · بستانکار: بانک، صندوق یا بستانکار هزینه (صدور خودکار سند دوبل)
             </p>
           </div>
           <button
@@ -142,8 +161,43 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
               </div>
             </div>
 
-            {/* Two-Sided Accounting Entry: Expense Account (Debit) <-> Bank/Cash (Credit) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#EFEFEA]">
+            {/* Payment Mode Segmented Toggle */}
+            <div className="space-y-1.5 pt-2 border-t border-[#EFEFEA]">
+              <label className="ledger-label mb-0">نحوه تسویه هزینه</label>
+              <div className="grid grid-cols-2 p-1 bg-[#EFEFEA] rounded-xl gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettlementMode('paid');
+                    setErrorMsg('');
+                  }}
+                  className={`py-2 rounded-lg text-xs font-bold transition ${
+                    settlementMode === 'paid'
+                      ? 'bg-white text-[#171717] shadow-2xs'
+                      : 'text-[#5C5C57] hover:text-[#171717]'
+                  }`}
+                >
+                  پرداخت‌شده (نقد / بانک / کارتخوان)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettlementMode('credit');
+                    setErrorMsg('');
+                  }}
+                  className={`py-2 rounded-lg text-xs font-bold transition ${
+                    settlementMode === 'credit'
+                      ? 'bg-white text-[#0F5C52] shadow-2xs'
+                      : 'text-[#5C5C57] hover:text-[#171717]'
+                  }`}
+                >
+                  نسیه / پرداختنی (بستانکار شخص)
+                </button>
+              </div>
+            </div>
+
+            {/* Two-Sided Accounting Entry */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="ledger-label">طرف بدهکار — سرفصل هزینه *</label>
                 <select
@@ -160,21 +214,41 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
                 </select>
               </div>
 
-              <div>
-                <label className="ledger-label">طرف بستانکار — بانک یا صندوق *</label>
-                <select
-                  value={bankAccountId}
-                  onChange={(e) => setBankAccountId(e.target.value)}
-                  className="ledger-input"
-                  required
-                >
-                  {(activeBankAccounts.length > 0 ? activeBankAccounts : bankAccounts).map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.title} ({b.type === 'cash' ? 'صندوق' : 'بانک'})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {settlementMode === 'paid' ? (
+                <div>
+                  <label className="ledger-label">طرف بستانکار — حساب پرداخت‌کننده *</label>
+                  <select
+                    value={bankAccountId}
+                    onChange={(e) => setBankAccountId(e.target.value)}
+                    className="ledger-input"
+                    required
+                  >
+                    {(activeBankAccounts.length > 0 ? activeBankAccounts : bankAccounts).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title} ({getAccountKindLabel(b.type)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="ledger-label">نام دریافت‌کننده / بستانکار (موجر، پیمانکار...) *</label>
+                  <input
+                    type="text"
+                    list="expense-beneficiary-contacts"
+                    value={beneficiary}
+                    onChange={(e) => setBeneficiary(e.target.value)}
+                    placeholder="انتخاب یا تایپ نام شخص..."
+                    className="ledger-input"
+                    required
+                  />
+                  <datalist id="expense-beneficiary-contacts">
+                    {contacts.map((c) => (
+                      <option key={c.id} value={c.name} />
+                    ))}
+                  </datalist>
+                </div>
+              )}
             </div>
 
             {/* Live Double-Entry Preview Strip */}
@@ -188,11 +262,15 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
               <ArrowLeftRight className="w-3.5 h-3.5 text-[#8A8A82] hidden sm:block shrink-0" />
               <div className="flex items-center gap-1.5 text-[#171717]">
                 <span className="font-bold text-[#0F5C52]">بستانکار:</span>
-                <span className="truncate">{selectedBankAcc?.title || 'انتخاب بانک/صندوق'}</span>
+                <span className="truncate">
+                  {settlementMode === 'credit'
+                    ? `۳۰۱۰۱ حساب‌های پرداختنی (${beneficiary.trim() || 'انتخاب شخص'})`
+                    : selectedBankAcc?.title || 'انتخاب بانک/صندوق'}
+                </span>
               </div>
             </div>
 
-            {/* Title, Tracking & Optional Note */}
+            {/* Title, Beneficiary (when paid), Tracking & Optional Note */}
             <div className="space-y-3 pt-2 border-t border-[#EFEFEA]">
               <div>
                 <label className="ledger-label">شرح / بابت هزینه *</label>
@@ -200,25 +278,45 @@ export const ExpenseModal: React.FC<ExpenseModalProps> = ({ expenseToEdit, onClo
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="مثلاً: اجاره انبار، کرایه حمل بار، قبض برق، هزینه بسته‌بندی..."
+                  placeholder="مثلاً: اجاره مغازه، کرایه حمل بار، قبض برق، حقوق فروشنده، کیسه و بسته‌بندی..."
                   className="ledger-input"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="ledger-label">شماره پیگیری / فیش (اختیاری)</label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={trackingCode}
-                    onChange={(e) => setTrackingCode(e.target.value)}
-                    placeholder="کد ارجاع بانکی..."
-                    className="ledger-input font-mono text-left tabular-nums"
-                  />
-                </div>
-                <div>
+                {settlementMode === 'paid' && (
+                  <div>
+                    <label className="ledger-label">دریافت‌کننده وجه (اختیاری)</label>
+                    <input
+                      type="text"
+                      list="expense-beneficiary-contacts-paid"
+                      value={beneficiary}
+                      onChange={(e) => setBeneficiary(e.target.value)}
+                      placeholder="نام موجر، پیک، فروشنده..."
+                      className="ledger-input"
+                    />
+                    <datalist id="expense-beneficiary-contacts-paid">
+                      {contacts.map((c) => (
+                        <option key={c.id} value={c.name} />
+                      ))}
+                    </datalist>
+                  </div>
+                )}
+                {settlementMode === 'paid' && (
+                  <div>
+                    <label className="ledger-label">شماره پیگیری / فیش (اختیاری)</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={trackingCode}
+                      onChange={(e) => setTrackingCode(e.target.value)}
+                      placeholder="کد ارجاع بانکی..."
+                      className="ledger-input font-mono text-left tabular-nums"
+                    />
+                  </div>
+                )}
+                <div className={settlementMode === 'paid' ? 'sm:col-span-2' : 'sm:col-span-2'}>
                   <label className="ledger-label">توضیحات تکمیلی سند (اختیاری)</label>
                   <input
                     type="text"

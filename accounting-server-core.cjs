@@ -15,6 +15,7 @@ const JSZip = require('jszip');
 const { UnifiedPostgresEngine } = require('./postgres-engine.cjs');
 const { mountApiProxyGateway } = require('./api-proxy-gateway.cjs');
 const { mountChatGateway } = require('./chat-gateway.cjs');
+const { mountMcpGateway } = require('./mcp-gateway.cjs');
 const {
   defaultCompanySettings,
   defaultFinancialYears,
@@ -399,8 +400,9 @@ async function setupAccountingServerCore(app, options = {}) {
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.header(
       'Access-Control-Allow-Headers',
-      'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Client-Id, X-API-Key'
+      'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Client-Id, X-API-Key, Mcp-Session-Id, MCP-Protocol-Version'
     );
+    res.header('Access-Control-Expose-Headers', 'Mcp-Session-Id');
     if (req.path.startsWith('/api/')) {
       res.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.header('Pragma', 'no-cache');
@@ -1163,21 +1165,89 @@ async function setupAccountingServerCore(app, options = {}) {
     }
   });
 
-  // 6. Reset database transactional records in PostgreSQL (admin or backup/yearEnd permission only)
+  // 6. Reset / Wipe database in PostgreSQL + sidecar JSON stores (admin or backup/yearEnd permission only)
   app.post('/api/reset', async (req, res) => {
     const user = await requireAuthenticatedUser(req, res);
     if (!user) return;
     if (user.role !== 'admin' && !user.permissions?.canManageBackupAndYearEnd) {
-      res.status(403).json({ ok: false, error: 'بازنشانی پایگاه‌داده فقط برای مدیر کل مجاز است.' });
+      res.status(403).json({ ok: false, error: 'خام‌سازی یا بازنشانی پایگاه‌داده فقط برای مدیر کل مجاز است.' });
       return;
     }
     try {
       const senderClientId = String(req.headers['x-client-id'] || req.body?.senderClientId || 'system_reset');
-      const result = await pgEngine.resetTransactionalData(mergedDefaultSeed.accounts, senderClientId);
+      const mode = req.body?.mode === 'transactions_only' ? 'transactions_only' : 'full_wipe';
+      const confirmPhrase = String(req.body?.confirmPhrase || '')
+        .replace(/\u200c/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (confirmPhrase !== 'خام سازی' && confirmPhrase.toUpperCase() !== 'RESET') {
+        res.status(400).json({ ok: false, error: 'برای خام‌سازی دیتابیس ارسال عبارت تایید الزامی است.' });
+        return;
+      }
+
+      const emptyWarehouseOps = {
+        receipts: [],
+        transfers: [],
+        consumedBarcodes: [],
+        updatedAt: new Date().toISOString(),
+      };
+      const writeJsonAtomic = (targetPath, payloadObj) => {
+        const dir = path.dirname(targetPath);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        const tmpPath = `${targetPath}.tmp.${Date.now()}`;
+        fs.writeFileSync(tmpPath, JSON.stringify(payloadObj, null, 2), 'utf8');
+        fs.renameSync(tmpPath, targetPath);
+      };
+
+      let result;
+      if (mode === 'transactions_only') {
+        const snap = await pgEngine.getDatabaseSnapshot();
+        const resetProducts = (snap.products || []).map((p) => ({
+          ...p,
+          stockQuantity: 0,
+          initialStock: 0,
+          stockAdjustments: [],
+        }));
+        result = await pgEngine.applyDatabaseUpdate(
+          {
+            ...snap,
+            products: resetProducts,
+            invoices: [],
+            vouchers: [],
+            expenses: [],
+            cheques: [],
+            financialTransactions: [],
+            fabricLabels: [],
+            dispatchOrders: [],
+            paymentApprovals: [],
+          },
+          { senderClientId, clientTimestamp: new Date().toISOString() }
+        );
+      } else {
+        result = await pgEngine.resetTransactionalData(mergedDefaultSeed.accounts, senderClientId);
+      }
+
+      writeJsonAtomic(warehouseOpsFilePath, emptyWarehouseOps);
+      writeJsonAtomic(cashClosingsFilePath, { closings: [], updatedAt: new Date().toISOString() });
+
+      await pgEngine.appendAuditLog({
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        actionType: 'delete',
+        module: 'settings',
+        entityLabel: mode === 'transactions_only' ? 'پاکسازی اسناد و تراکنش‌ها' : 'خام‌سازی کامل پایگاه‌داده',
+        details:
+          mode === 'transactions_only'
+            ? 'حذف تمام فاکتورها، اسناد، هزینه‌ها، چک‌ها و گزارش‌های بستن صندوق با حفظ کالاها و اشخاص'
+            : 'خام‌سازی کامل سیستم به حالت صفر و حفظ آرشیو پشتیبان سرور',
+      });
 
       broadcastDatabaseUpdate(result.data, senderClientId, { seqId: result.seqId });
       res.json({
         success: true,
+        mode,
         dbEngine: pgEngine.mode,
         version: result.version,
         seqId: result.seqId,
@@ -1393,6 +1463,19 @@ async function setupAccountingServerCore(app, options = {}) {
       }
 
       const sqlDump = await pgEngine.generateSqlBackup();
+      // Append lossless sidecar JSON data (cash closings & warehouse ops) inside company_state.settings update
+      const whOps = readWarehouseOpsStore();
+      const closings = readCashClosingsStore();
+      const extraMetaJson = JSON.stringify({
+        __cashClosings: Array.isArray(closings) ? closings : [],
+        __warehouseReceipts: Array.isArray(whOps?.receipts) ? whOps.receipts : [],
+        __warehouseTransfers: Array.isArray(whOps?.transfers) ? whOps.transfers : [],
+        __consumedBarcodes: Array.isArray(whOps?.consumedBarcodes) ? whOps.consumedBarcodes : [],
+      }).replace(/'/g, "''");
+      const enrichedDump = sqlDump.replace(
+        /COMMIT;\s*$/i,
+        `UPDATE company_state SET settings = settings || '${extraMetaJson}'::jsonb WHERE id = 1;\nCOMMIT;\n`
+      );
       const dateTag = new Date().toISOString().slice(0, 10);
       res.setHeader('Content-Type', 'application/sql; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="hesabdari_meh_pg_${dateTag}.sql"`);
@@ -1404,11 +1487,11 @@ async function setupAccountingServerCore(app, options = {}) {
         role: actingUser?.role || 'admin',
         actionType: 'backup',
         module: 'settings',
-        entityLabel: `بکاپ PostgreSQL (.sql)`,
-        details: `دانلود فایل پشتیبان PostgreSQL به حجم ${(Buffer.byteLength(sqlDump, 'utf8') / 1024).toFixed(1)} KB`,
+        entityLabel: `بکاپ کامل PostgreSQL (.sql)`,
+        details: `دانلود فایل پشتیبان کامل به حجم ${(Buffer.byteLength(enrichedDump, 'utf8') / 1024).toFixed(1)} KB (شامل بستن صندوق‌ها و رسیدهای انبار)`,
       });
 
-      res.send(sqlDump);
+      res.send(enrichedDump);
     } catch (err) {
       console.error('[PostgreSQL SQL Backup] Error:', err);
       res.status(500).json({ ok: false, error: 'خطا در تولید فایل پشتیبان PostgreSQL.' });
@@ -1437,8 +1520,66 @@ async function setupAccountingServerCore(app, options = {}) {
         return;
       }
 
+      // Extract optional lossless sidecar metadata appended to SQL dump before restoring tables
+      const sidecarMatch = sqlContent.match(/UPDATE\s+company_state\s+SET\s+settings\s*=\s*settings\s*\|\|\s*'((?:''|[^'])*)'::jsonb\s+WHERE\s+id\s*=\s*1\s*;/i);
+      let sidecarMeta = null;
+      if (sidecarMatch && sidecarMatch[1]) {
+        try {
+          sidecarMeta = JSON.parse(sidecarMatch[1].replace(/''/g, "'"));
+        } catch {
+          sidecarMeta = null;
+        }
+      }
+
       const senderClientId = String(req.headers['x-client-id'] || 'sql_restore_client');
       const result = await pgEngine.restoreFromSqlDump(sqlContent, senderClientId);
+
+      // Restore sidecar JSON stores either from appended UPDATE metadata or embedded settings metadata
+      const sObj = result.data?.settings || {};
+      const restoredClosings = Array.isArray(sidecarMeta?.__cashClosings)
+        ? sidecarMeta.__cashClosings
+        : Array.isArray(sObj.__cashClosings)
+        ? sObj.__cashClosings
+        : null;
+      const restoredReceipts = Array.isArray(sidecarMeta?.__warehouseReceipts)
+        ? sidecarMeta.__warehouseReceipts
+        : Array.isArray(sObj.__warehouseReceipts)
+        ? sObj.__warehouseReceipts
+        : null;
+      const restoredTransfers = Array.isArray(sidecarMeta?.__warehouseTransfers)
+        ? sidecarMeta.__warehouseTransfers
+        : Array.isArray(sObj.__warehouseTransfers)
+        ? sObj.__warehouseTransfers
+        : null;
+      const restoredConsumed = Array.isArray(sidecarMeta?.__consumedBarcodes)
+        ? sidecarMeta.__consumedBarcodes
+        : Array.isArray(sObj.__consumedBarcodes)
+        ? sObj.__consumedBarcodes
+        : null;
+
+      if (restoredClosings !== null) {
+        const dir = path.dirname(cashClosingsFilePath);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        const tmpPath = `${cashClosingsFilePath}.tmp.${Date.now()}`;
+        fs.writeFileSync(tmpPath, JSON.stringify({ closings: restoredClosings, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+        fs.renameSync(tmpPath, cashClosingsFilePath);
+      }
+
+      if (restoredReceipts !== null || restoredTransfers !== null || restoredConsumed !== null) {
+        const existingWh = readWarehouseOpsStore();
+        const nextWh = {
+          receipts: restoredReceipts ?? existingWh.receipts,
+          transfers: restoredTransfers ?? existingWh.transfers,
+          consumedBarcodes: restoredConsumed ?? existingWh.consumedBarcodes,
+          updatedAt: new Date().toISOString(),
+        };
+        const dir = path.dirname(warehouseOpsFilePath);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        const tmpPath = `${warehouseOpsFilePath}.tmp.${Date.now()}`;
+        fs.writeFileSync(tmpPath, JSON.stringify(nextWh, null, 2), 'utf8');
+        fs.renameSync(tmpPath, warehouseOpsFilePath);
+      }
+
       broadcastDatabaseUpdate(result.data, senderClientId, { seqId: result.seqId });
 
       await pgEngine.appendAuditLog({
@@ -1457,6 +1598,7 @@ async function setupAccountingServerCore(app, options = {}) {
         version: result.version,
         seqId: result.seqId,
         data: result.data,
+        restoredCashClosingsCount: restoredClosings ? restoredClosings.length : 0,
       });
     } catch (err) {
       console.error('[PostgreSQL SQL Restore] Error:', err);
@@ -1754,6 +1896,13 @@ async function setupAccountingServerCore(app, options = {}) {
     pgEngine,
     resolveRequestUser,
     requireAdmin: requireAdminOnly,
+  });
+
+  // ==================== 6.95 Model Context Protocol (MCP) Gateway (/api/mcp/*) ====================
+  mountMcpGateway(app, {
+    pgEngine,
+    requireAdmin: requireAdminOnly,
+    broadcastDatabaseUpdate,
   });
 
   // ==================== 6.10 Internal Authenticated Chat Gateway (/api/chat/*) ====================

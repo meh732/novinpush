@@ -14,7 +14,13 @@ import { PosReturnExchangeModal } from './PosReturnExchangeModal';
 import { PosMixedCheckoutModal, PosCheckoutConfirmPayload } from './PosMixedCheckoutModal';
 import { CashRegisterClosingView } from './CashRegisterClosingView';
 import { BarcodeCameraScannerModal } from './BarcodeCameraScannerModal';
-import { findProductByScanCode, matchesProductQuery } from '../../utils/productSearch';
+import {
+  extractScanCandidates,
+  findProductByScanCode,
+  matchesProductQuery,
+  normalizeLookupText,
+  sanitizeBarcodeValue,
+} from '../../utils/productSearch';
 import {
   Barcode,
   ScanLine,
@@ -196,7 +202,7 @@ export const PosTerminalView: React.FC = () => {
   );
 
   const handleBarcodeSubmit = (rawCode?: string) => {
-    const query = (rawCode ?? scanInput).trim();
+    const query = sanitizeBarcodeValue(rawCode ?? scanInput);
     if (!query) return;
 
     // Check if cashier scanned a receipt barcode to open Return/Exchange immediately
@@ -222,15 +228,43 @@ export const PosTerminalView: React.FC = () => {
       return;
     }
 
+    // Check if this QR/barcode is sitting uncommitted in Quick Label Intake draft queue
+    try {
+      const rawDraft = localStorage.getItem('meh_quick_label_intake_draft_v1');
+      if (rawDraft) {
+        const parsed = JSON.parse(rawDraft);
+        const queue: Array<{ barcode?: string; code?: string; title?: string }> = Array.isArray(parsed?.queue)
+          ? parsed.queue
+          : [];
+        const cands = extractScanCandidates(query);
+        const inDraft = queue.find((it) => {
+          const b = normalizeLookupText(it.barcode || '');
+          const c = normalizeLookupText(it.code || '');
+          return cands.some((cand) => (b && b === cand) || (c && c === cand));
+        });
+        if (inDraft) {
+          playScanBeep(false);
+          showScanToast(
+            'warn',
+            `کالای «${inDraft.title || query}» هنوز در صف پیش‌نویس «اسکن سریع لیبل‌های قدیمی» است و ثبت نهایی نشده! به آن بخش بروید و دکمه «ثبت در انبار و صندوق» را بزنید.`
+          );
+          return;
+        }
+      }
+    } catch {
+      // ignore localStorage read error
+    }
+
     playScanBeep(false);
     showScanToast('err', `کالایی با بارکد، QR یا کد «${query}» پیدا نشد.`);
   };
 
-  // Filtered quick-browse catalog
+  // Filtered quick-browse catalog (when typing/scanning, search across ALL categories so nothing is hidden)
   const filteredCatalog = useMemo(() => {
+    const hasQuery = scanInput.trim().length > 0;
     return products
       .filter((p) => {
-        if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) return false;
+        if (!hasQuery && selectedCategory !== 'all' && p.categoryId !== selectedCategory) return false;
         return matchesProductQuery(p, scanInput);
       })
       .slice(0, 24);

@@ -90,6 +90,8 @@ const SCOPE_LABELS: Record<string, string> = {
   'read:cheques': 'فهرست چک‌ها',
   'read:reports': 'گزارش بدهکاران و بستانکاران',
   'proxy:outbound': 'اجرای مسیرهای پراکسی خروجی',
+  'mcp:read': 'MCP: خواندن اطلاعات مالی توسط هوش مصنوعی',
+  'mcp:write': 'MCP: ثبت خودکار اسناد، هزینه‌ها و فاکتورها',
 };
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;

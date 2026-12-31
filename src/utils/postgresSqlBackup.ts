@@ -23,6 +23,9 @@ export interface PostgresBackupSnapshotData {
   warehouses?: any[];
   fabricLabels?: any[];
   consumedBarcodes?: any[];
+  warehouseReceipts?: any[];
+  warehouseTransfers?: any[];
+  cashRegisterClosings?: any[];
   dispatchOrders?: any[];
   paymentApprovals?: any[];
   exportDate?: string;
@@ -51,6 +54,9 @@ export interface ParsedPostgresBackupResult {
     warehouses: any[];
     fabricLabels: any[];
     consumedBarcodes: any[];
+    warehouseReceipts: any[];
+    warehouseTransfers: any[];
+    cashRegisterClosings: any[];
     dispatchOrders: any[];
     paymentApprovals: any[];
   };
@@ -105,6 +111,9 @@ export function generatePostgresSqlDump(snapshot: PostgresBackupSnapshotData): s
   const dispatchOrders = snapshot.dispatchOrders || [];
   const paymentApprovals = snapshot.paymentApprovals || [];
   const consumedBarcodes = snapshot.consumedBarcodes || [];
+  const warehouseReceipts = snapshot.warehouseReceipts || [];
+  const warehouseTransfers = snapshot.warehouseTransfers || [];
+  const cashRegisterClosings = snapshot.cashRegisterClosings || [];
   const exportDate = snapshot.exportDate || new Date().toISOString();
   const shamsiDate = snapshot.shamsiDate || '';
   const companyName = snapshot.settings?.companyName || 'حسابداری مِه';
@@ -112,6 +121,9 @@ export function generatePostgresSqlDump(snapshot: PostgresBackupSnapshotData): s
   const settingsWithMeta = {
     ...(snapshot.settings || {}),
     __consumedBarcodes: consumedBarcodes,
+    __warehouseReceipts: warehouseReceipts,
+    __warehouseTransfers: warehouseTransfers,
+    __cashClosings: cashRegisterClosings,
   };
 
   const lines: string[] = [
@@ -323,7 +335,24 @@ export function parsePostgresSqlDumpToState(sqlText: string): ParsedPostgresBack
   let settings: any = null;
   let financialYears: any[] = [];
   let consumedBarcodes: any[] = [];
+  let warehouseReceipts: any[] = [];
+  let warehouseTransfers: any[] = [];
+  let cashRegisterClosings: any[] = [];
   let parsedRowsCount = 0;
+
+  // Extract optional lossless sidecar metadata appended by server `/api/backup/sql`
+  const sidecarMatch = trimmed.match(/UPDATE\s+company_state\s+SET\s+settings\s*=\s*settings\s*\|\|\s*'((?:''|[^'])*)'::jsonb\s+WHERE\s+id\s*=\s*1\s*;/i);
+  if (sidecarMatch && sidecarMatch[1]) {
+    try {
+      const sidecar = JSON.parse(sidecarMatch[1].replace(/''/g, "'"));
+      if (Array.isArray(sidecar?.__consumedBarcodes)) consumedBarcodes = sidecar.__consumedBarcodes;
+      if (Array.isArray(sidecar?.__warehouseReceipts)) warehouseReceipts = sidecar.__warehouseReceipts;
+      if (Array.isArray(sidecar?.__warehouseTransfers)) warehouseTransfers = sidecar.__warehouseTransfers;
+      if (Array.isArray(sidecar?.__cashClosings)) cashRegisterClosings = sidecar.__cashClosings;
+    } catch {
+      // ignore malformed sidecar
+    }
+  }
 
   // Split by lines; each generated INSERT is a single line, also support multi-line INSERT statements cleanly
   const rawLines = trimmed.split(/\r?\n/);
@@ -345,8 +374,20 @@ export function parsePostgresSqlDumpToState(sqlText: string): ParsedPostgresBack
         const parsedSettings = JSON.parse(jsonbLiterals[0]);
         if (parsedSettings && typeof parsedSettings === 'object') {
           if (Array.isArray(parsedSettings.__consumedBarcodes)) {
-            consumedBarcodes = parsedSettings.__consumedBarcodes;
+            if (consumedBarcodes.length === 0) consumedBarcodes = parsedSettings.__consumedBarcodes;
             delete parsedSettings.__consumedBarcodes;
+          }
+          if (Array.isArray(parsedSettings.__warehouseReceipts)) {
+            if (warehouseReceipts.length === 0) warehouseReceipts = parsedSettings.__warehouseReceipts;
+            delete parsedSettings.__warehouseReceipts;
+          }
+          if (Array.isArray(parsedSettings.__warehouseTransfers)) {
+            if (warehouseTransfers.length === 0) warehouseTransfers = parsedSettings.__warehouseTransfers;
+            delete parsedSettings.__warehouseTransfers;
+          }
+          if (Array.isArray(parsedSettings.__cashClosings)) {
+            if (cashRegisterClosings.length === 0) cashRegisterClosings = parsedSettings.__cashClosings;
+            delete parsedSettings.__cashClosings;
           }
           settings = parsedSettings;
           parsedRowsCount += 1;
@@ -416,6 +457,9 @@ export function parsePostgresSqlDumpToState(sqlText: string): ParsedPostgresBack
       warehouses: tables.warehouses,
       fabricLabels: tables.fabric_labels,
       consumedBarcodes,
+      warehouseReceipts,
+      warehouseTransfers,
+      cashRegisterClosings,
       dispatchOrders: tables.dispatch_orders,
       paymentApprovals: tables.payment_approvals,
     },

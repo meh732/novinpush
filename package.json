@@ -58,6 +58,7 @@
       "postgres-engine.cjs",
       "accounting-server-core.cjs",
       "api-proxy-gateway.cjs",
+      "mcp-gateway.cjs",
       "chat-gateway.cjs",
       "default-accounts.cjs",
       "assets/**/*"

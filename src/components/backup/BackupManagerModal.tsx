@@ -67,6 +67,10 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
     financialTransactions,
     warehouses,
     fabricLabels,
+    consumedBarcodes,
+    warehouseReceipts,
+    warehouseTransfers,
+    cashRegisterClosings,
     dispatchOrders,
     paymentApprovals,
     settings,
@@ -170,6 +174,10 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
           financialTransactions,
           warehouses,
           fabricLabels,
+          consumedBarcodes,
+          warehouseReceipts,
+          warehouseTransfers,
+          cashRegisterClosings,
           dispatchOrders,
           paymentApprovals,
         },
@@ -410,8 +418,8 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
         {/* Content Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
           {/* Unified Horizontal Summary Strip */}
-          <div className="bg-[#FBFBF9] border border-[#EFEFEA] rounded-xl grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#EFEFEA]">
-            <div className="px-3.5 py-2.5">
+          <div className="bg-[#FBFBF9] border border-[#EFEFEA] rounded-xl grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-[#EFEFEA]">
+            <div className="px-3 py-2.5">
               <span className="text-[10px] text-[#8A8A82] flex items-center gap-1">
                 <FileSpreadsheet className="w-3 h-3" /> فاکتورها
               </span>
@@ -419,7 +427,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
                 {invoices.length} عدد
               </span>
             </div>
-            <div className="px-3.5 py-2.5">
+            <div className="px-3 py-2.5">
               <span className="text-[10px] text-[#8A8A82] flex items-center gap-1">
                 <Layers className="w-3 h-3" /> اسناد دوبل
               </span>
@@ -427,7 +435,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
                 {vouchers.length} سند
               </span>
             </div>
-            <div className="px-3.5 py-2.5">
+            <div className="px-3 py-2.5">
               <span className="text-[10px] text-[#8A8A82] flex items-center gap-1">
                 <Users className="w-3 h-3" /> طرف‌حساب‌ها
               </span>
@@ -435,7 +443,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
                 {contacts.length} شخص
               </span>
             </div>
-            <div className="px-3.5 py-2.5">
+            <div className="px-3 py-2.5">
               <span className="text-[10px] text-[#8A8A82] flex items-center gap-1">
                 <Package className="w-3 h-3" /> کالا و انبار
               </span>
@@ -443,12 +451,20 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
                 {products.length} کالا
               </span>
             </div>
-            <div className="px-3.5 py-2.5 col-span-2 sm:col-span-1">
+            <div className="px-3 py-2.5">
               <span className="text-[10px] text-[#8A8A82] flex items-center gap-1">
                 <Building className="w-3 h-3" /> سرفصل‌ها
               </span>
               <span className="font-bold text-[#171717] font-mono tabular-nums mt-0.5 block">
                 {chartOfAccounts.length} حساب
+              </span>
+            </div>
+            <div className="px-3 py-2.5">
+              <span className="text-[10px] text-[#8A8A82] flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" /> بستن صندوق / هزینه
+              </span>
+              <span className="font-bold text-[#171717] font-mono tabular-nums mt-0.5 block">
+                {cashRegisterClosings.length} / {expenses.length}
               </span>
             </div>
           </div>

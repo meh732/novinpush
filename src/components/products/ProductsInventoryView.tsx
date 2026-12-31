@@ -13,7 +13,7 @@ import {
   getProductDisplayUnit,
 } from '../../utils/productUnits';
 import { calculateProductCardex } from '../../utils/financialCalculations';
-import { matchesProductQuery } from '../../utils/productSearch';
+import { matchesProductQuery, sanitizeBarcodeValue } from '../../utils/productSearch';
 import { ProductCardexModal } from './ProductCardexModal';
 import { GarmentBarcodeTagPrinter, TagPrintQueueItem } from '../store/GarmentBarcodeTagPrinter';
 import { RetailStocktakingView } from '../store/RetailStocktakingView';
@@ -154,7 +154,8 @@ export const ProductsInventoryView: React.FC<ProductsInventoryViewProps> = ({
       .filter((p) => p.id !== productToEdit?.id)
       .map((p) => p.barcode)
       .filter(Boolean) as string[];
-    const finalBarcode = barcode.trim() || generateGarmentBarcode(existingBarcodes);
+    const finalBarcode =
+      sanitizeBarcodeValue(barcode) || generateGarmentBarcode(existingBarcodes);
     const finalUnit = unit || 'عدد';
 
     if (productToEdit) {
