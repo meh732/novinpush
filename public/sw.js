@@ -1,5 +1,5 @@
 // Service Worker for Persian Accounting PWA + Cartable Notifications
-const CACHE_NAME = 'meh-accounting-v4';
+const CACHE_NAME = 'meh-accounting-v5';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -42,12 +42,23 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Never cache API or live SSE requests
-  if (event.request.url.includes('/api/') || event.request.method !== 'GET') {
+  if (event.request.method !== 'GET') {
     return;
   }
 
-  // Network first with cache fallback for navigation and static assets
+  let reqUrl;
+  try {
+    reqUrl = new URL(event.request.url);
+  } catch {
+    return;
+  }
+
+  // Never intercept cross-origin requests or live API / SSE endpoints
+  if (reqUrl.origin !== self.location.origin || reqUrl.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  // Network first with cache fallback for local navigation and static assets
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -59,7 +70,14 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const exact = await caches.match(event.request);
+        if (exact) return exact;
+        if (event.request.mode === 'navigate') {
+          return caches.match('/index.html');
+        }
+        return Response.error();
+      })
   );
 });
 

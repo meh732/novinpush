@@ -27,14 +27,7 @@ import {
   Loader2,
   Bot
 } from 'lucide-react';
-import { onAuthStateChanged, User } from 'firebase/auth';
-import {
-  auth,
-  signInWithGoogleForBackup,
-  signOutCloudBackup,
-  saveCloudBackupSnapshot,
-  listCloudBackupSnapshots,
-} from '../../lib/firebase';
+import type { User } from 'firebase/auth';
 import { getCurrentShamsiDate } from '../../utils/dateUtils';
 import { parsePostgresSqlDumpToState } from '../../utils/postgresSqlBackup';
 
@@ -92,35 +85,65 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
     fileName: string;
   } | null>(null);
 
-  const [cloudUser, setCloudUser] = useState<User | null>(() => auth.currentUser);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudSnapshots, setCloudSnapshots] = useState<any[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setCloudUser(u);
-      if (u && activeTab === 'cloud') {
-        setCloudLoading(true);
-        listCloudBackupSnapshots(10)
-          .then((items) => setCloudSnapshots(items))
-          .catch(() => {})
-          .finally(() => setCloudLoading(false));
-      } else if (!u) {
-        setCloudSnapshots([]);
+    if (activeTab !== 'cloud') return;
+    let cancelled = false;
+    let unsub: (() => void) | undefined;
+
+    const initOptionalCloud = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
       }
-    });
-    return () => unsub();
+      try {
+        const [{ onAuthStateChanged }, fb] = await Promise.all([
+          import('firebase/auth'),
+          import('../../lib/firebase'),
+        ]);
+        if (cancelled) return;
+        setCloudUser(fb.auth.currentUser);
+        unsub = onAuthStateChanged(fb.auth, (u) => {
+          if (cancelled) return;
+          setCloudUser(u);
+          if (u) {
+            setCloudLoading(true);
+            fb.listCloudBackupSnapshots(10)
+              .then((items) => {
+                if (!cancelled) setCloudSnapshots(items);
+              })
+              .catch(() => {})
+              .finally(() => {
+                if (!cancelled) setCloudLoading(false);
+              });
+          } else {
+            setCloudSnapshots([]);
+          }
+        });
+      } catch {
+        // Offline or blocked international internet: ignore silently since cloud backup is optional
+      }
+    };
+
+    void initOptionalCloud();
+    return () => {
+      cancelled = true;
+      if (unsub) unsub();
+    };
   }, [activeTab]);
 
   const handleLoadCloudSnapshots = async () => {
     if (!cloudUser) return;
     setCloudLoading(true);
     try {
-      const items = await listCloudBackupSnapshots(10);
+      const fb = await import('../../lib/firebase');
+      const items = await fb.listCloudBackupSnapshots(10);
       setCloudSnapshots(items);
-    } catch (err: any) {
+    } catch {
       showError('خطا در دریافت لیست بکاپ‌های ابری (اتصال اینترنت را بررسی کنید).');
     } finally {
       setCloudLoading(false);
@@ -128,17 +151,33 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
   };
 
   const handleCloudSignIn = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showError('دستگاه آفلاین است. از پشتیبان محلی SQL استفاده کنید.');
+      return;
+    }
     setCloudLoading(true);
     try {
-      const cred = await signInWithGoogleForBackup();
+      const fb = await import('../../lib/firebase');
+      const cred = await fb.signInWithGoogleForBackup();
       setCloudUser(cred.user);
-      const items = await listCloudBackupSnapshots(10);
+      const items = await fb.listCloudBackupSnapshots(10);
       setCloudSnapshots(items);
       showSuccess('اتصال حساب گوگل برای پشتیبان ابری انجام شد.');
-    } catch (err: any) {
+    } catch {
       showError('خطا در ورود به حساب گوگل (مطمئن شوید اینترنت متصل است).');
     } finally {
       setCloudLoading(false);
+    }
+  };
+
+  const handleCloudSignOut = async () => {
+    try {
+      const fb = await import('../../lib/firebase');
+      await fb.signOutCloudBackup();
+      setCloudUser(null);
+      setCloudSnapshots([]);
+    } catch {
+      // ignore sign-out error offline
     }
   };
 
@@ -146,7 +185,8 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
     if (!cloudUser) return;
     setCloudLoading(true);
     try {
-      await saveCloudBackupSnapshot({
+      const fb = await import('../../lib/firebase');
+      await fb.saveCloudBackupSnapshot({
         companyName: settings.companyName || 'حسابداری مِه',
         financialYear: settings.financialYear || '1404',
         dbEngine: dbEngineInfo.dbEngine || 'postgresql-embedded',
@@ -184,7 +224,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
       });
       await handleLoadCloudSnapshots();
       showSuccess('نسخه پشتیبان کامل با موفقیت در فضای ابری ذخیره شد.');
-    } catch (err: any) {
+    } catch {
       showError('ذخیره‌سازی در فضای ابری با خطا مواجه شد.');
     } finally {
       setCloudLoading(false);
@@ -682,7 +722,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({ onClose 
                   {cloudUser ? (
                     <button
                       type="button"
-                      onClick={() => signOutCloudBackup()}
+                      onClick={() => void handleCloudSignOut()}
                       className="px-3 py-1.5 bg-white border border-[#E5E5DF] text-[#5C5C57] hover:bg-[#F7F7F5] rounded-lg font-semibold text-[11px] flex items-center gap-1"
                     >
                       <LogOut className="w-3.5 h-3.5 text-[#B91C1C]" />
