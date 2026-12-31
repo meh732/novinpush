@@ -10,6 +10,7 @@ import {
   TagLayoutMode,
   computeTagRollWidthMm,
   escapePrintHtml,
+  getDefaultTagTypography,
   resolveTagPrintSettings,
 } from '../../utils/garmentTagPresets';
 import {
@@ -33,6 +34,7 @@ import {
   X,
   FileDown,
   Wand2,
+  RotateCcw,
 } from 'lucide-react';
 
 export interface TagPrintQueueItem {
@@ -140,8 +142,9 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const { products, settings, updateProduct, updateSettings } = useAccounting();
   const currency = settings.currency || 'تومان';
   const storePrint = settings.storePrint || {};
+  // Independent label store title (separate from XP-80 receipt header)
   const storeTitle =
-    storePrint.receiptHeaderTitle || storePrint.storeTitle || settings.companyName || 'فروشگاه پوشاک';
+    storePrint.storeTitle || settings.companyName || 'فروشگاه پوشاک';
 
   const resolvedInit = useMemo(() => resolveTagPrintSettings(settings.storePrint), [settings.storePrint]);
 
@@ -157,9 +160,19 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const [marginXMm, setMarginXMm] = useState<number>(resolvedInit.marginXMm);
   const [offsetXMm, setOffsetXMm] = useState<number>(resolvedInit.offsetXMm);
   const [offsetYMm, setOffsetYMm] = useState<number>(resolvedInit.offsetYMm);
-  const [showCalibration, setShowCalibration] = useState(false);
+  // Full manual typography & internal spacing controls
+  const [storeFontPt, setStoreFontPt] = useState<number>(resolvedInit.storeFontPt);
+  const [titleFontPt, setTitleFontPt] = useState<number>(resolvedInit.titleFontPt);
+  const [codeFontPt, setCodeFontPt] = useState<number>(resolvedInit.codeFontPt);
+  const [priceFontPt, setPriceFontPt] = useState<number>(resolvedInit.priceFontPt);
+  const [barcodeHeightMm, setBarcodeHeightMm] = useState<number>(resolvedInit.barcodeHeightMm);
+  const [paddingXMm, setPaddingXMm] = useState<number>(resolvedInit.paddingXMm);
+  const [paddingYMm, setPaddingYMm] = useState<number>(resolvedInit.paddingYMm);
+  const [lineGapMm, setLineGapMm] = useState<number>(resolvedInit.lineGapMm);
+  const [showCalibration, setShowCalibration] = useState(true);
 
   const [showStoreName, setShowStoreName] = useState<boolean>(resolvedInit.showStoreName);
+  const [showTitle, setShowTitle] = useState<boolean>(resolvedInit.showTitle);
   const [showPrice, setShowPrice] = useState<boolean>(resolvedInit.showPrice);
   const [showCode, setShowCode] = useState<boolean>(resolvedInit.showCode);
   const [notice, setNotice] = useState<string | null>(null);
@@ -222,8 +235,17 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setOffsetXMm(resolvedInit.offsetXMm);
     setOffsetYMm(resolvedInit.offsetYMm);
     setShowStoreName(resolvedInit.showStoreName);
+    setShowTitle(resolvedInit.showTitle);
     setShowPrice(resolvedInit.showPrice);
     setShowCode(resolvedInit.showCode);
+    setStoreFontPt(resolvedInit.storeFontPt);
+    setTitleFontPt(resolvedInit.titleFontPt);
+    setCodeFontPt(resolvedInit.codeFontPt);
+    setPriceFontPt(resolvedInit.priceFontPt);
+    setBarcodeHeightMm(resolvedInit.barcodeHeightMm);
+    setPaddingXMm(resolvedInit.paddingXMm);
+    setPaddingYMm(resolvedInit.paddingYMm);
+    setLineGapMm(resolvedInit.lineGapMm);
   }, [resolvedInit]);
 
   useEffect(() => {
@@ -231,6 +253,18 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       setQueue(initialItems.filter((item) => item.quantity > 0));
     }
   }, [initialItems]);
+
+  const applyTypographyDefaultsForHeight = (hMm: number) => {
+    const typo = getDefaultTagTypography(hMm);
+    setStoreFontPt(typo.storeFontPt);
+    setTitleFontPt(typo.titleFontPt);
+    setCodeFontPt(typo.codeFontPt);
+    setPriceFontPt(typo.priceFontPt);
+    setBarcodeHeightMm(typo.barcodeHeightMm);
+    setPaddingXMm(typo.paddingXMm);
+    setPaddingYMm(typo.paddingYMm);
+    setLineGapMm(typo.lineGapMm);
+  };
 
   const handleSelectLayoutPreset = (nextLayout: TagLayoutMode) => {
     setLayout(nextLayout);
@@ -241,6 +275,17 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     setGapXMm(preset.gapXMm);
     setGapYMm(preset.gapYMm);
     setMarginXMm(preset.marginXMm);
+    applyTypographyDefaultsForHeight(preset.heightMm);
+  };
+
+  const handleResetTypographyDefaults = () => {
+    applyTypographyDefaultsForHeight(labelHeightMm);
+    setOffsetXMm(0);
+    setOffsetYMm(0);
+    setShowStoreName(true);
+    setShowTitle(true);
+    setShowCode(true);
+    setShowPrice(true);
   };
 
   const handleSaveRollCalibration = () => {
@@ -257,11 +302,20 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         tagOffsetXMm: offsetXMm,
         tagOffsetYMm: offsetYMm,
         tagShowStoreName: showStoreName,
+        tagShowTitle: showTitle,
         tagShowPrice: showPrice,
         tagShowCode: showCode,
+        tagStoreFontPt: storeFontPt,
+        tagTitleFontPt: titleFontPt,
+        tagCodeFontPt: codeFontPt,
+        tagPriceFontPt: priceFontPt,
+        tagBarcodeHeightMm: barcodeHeightMm,
+        tagPaddingXMm: paddingXMm,
+        tagPaddingYMm: paddingYMm,
+        tagLineGapMm: lineGapMm,
       },
     });
-    setNotice('ابعاد و تنظیمات چاپ لیبل بارکد ذخیره شد و در همه بخش‌ها خودکار اعمال می‌شود.');
+    setNotice('ابعاد، فونت‌ها و تنظیمات دستی POSTEK ذخیره شد.');
     setTimeout(() => setNotice(null), 3500);
   };
 
@@ -381,21 +435,28 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     ? 297
     : Number((labelHeightMm + Math.max(0, gapYMm)).toFixed(1));
   const isCompact3Up = !spec.isA4 && labelHeightMm <= 24;
-  const computedBarcodeHeight = isCompact3Up
-    ? Math.max(14, Math.min(20, Math.round(labelHeightMm * 0.8)))
-    : Math.max(18, Math.min(28, Math.round(labelHeightMm * 0.9)));
+  const ptToMm = 0.3528;
+  const computedBarcodePreviewPx = Math.max(14, Math.min(48, Math.round(barcodeHeightMm * 3.2)));
 
-  // Exact millimeter vertical budget so text + barcode NEVER spill onto row 2
-  const compactPadY = isCompact3Up ? 0.8 : 1.2;
-  const compactPadX = isCompact3Up ? Math.max(1.8, Number((labelWidthMm * 0.065).toFixed(2))) : Math.max(2.0, Number((labelWidthMm * 0.06).toFixed(2)));
-  const compactGap = isCompact3Up ? 0.3 : 0.45;
-  const storeH = showStoreName ? (isCompact3Up ? 2.0 : 2.6) : 0;
-  const titleH = isCompact3Up ? 2.4 : 3.2;
-  const codeNumH = showCode ? (isCompact3Up ? 2.0 : 2.5) : 0;
-  const buildFooterHeight = (hasFooter: boolean) => (hasFooter ? (isCompact3Up ? 2.3 : 3.1) : 0);
+  // Calculate safe barcode height so manual fonts + price NEVER get pushed off the bottom edge
+  const computeSafeBarcodeBoxMm = (hasFooter: boolean): number => {
+    const innerH = Math.max(10, labelHeightMm - paddingYMm * 2);
+    const estStoreH = showStoreName ? storeFontPt * ptToMm * 1.35 : 0;
+    const estTitleH = showTitle ? titleFontPt * ptToMm * 1.35 : 0;
+    const estCodeH = showCode ? codeFontPt * ptToMm * 1.25 : 0;
+    const estFooterH = hasFooter ? priceFontPt * ptToMm * 1.4 : 0;
+    const blocks =
+      (showStoreName ? 1 : 0) +
+      (showTitle ? 1 : 0) +
+      1 +
+      (showCode ? 1 : 0) +
+      (hasFooter ? 1 : 0);
+    const reserved = estStoreH + estTitleH + estCodeH + estFooterH + Math.max(0, blocks - 1) * lineGapMm;
+    const maxAvail = Math.max(3.2, Number((innerH - reserved).toFixed(2)));
+    return Math.max(3.0, Math.min(barcodeHeightMm, maxAvail));
+  };
 
   const buildTagCardHtml = (tag: ExpandedTagEntry) => {
-    // Render bars ONLY inside SVG so height is controlled strictly in millimeters with zero text overflow
     const svgMarkup = generateBarcodeSvgMarkup(tag.barcode, {
       height: 24,
       fontSize: 8,
@@ -404,22 +465,13 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     });
     const showSecondaryCode = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
     const hasFooter = showPrice || showSecondaryCode;
-    const footerH = buildFooterHeight(hasFooter);
     const priceText = formatCurrency(tag.salePrice, currency);
-    const visibleBlocks =
-      (showStoreName ? 1 : 0) + 1 + 1 + (showCode ? 1 : 0) + (hasFooter ? 1 : 0);
-    const innerH = Math.max(10, labelHeightMm - compactPadY * 2);
-    const reservedH =
-      storeH + titleH + codeNumH + footerH + Math.max(0, visibleBlocks - 1) * compactGap;
-    const barcodeBoxH = Math.max(
-      4.5,
-      Math.min(isCompact3Up ? 11 : 16, Number((innerH - reservedH).toFixed(2)))
-    );
+    const barcodeBoxH = computeSafeBarcodeBoxMm(hasFooter);
 
     return `
       <div class="tag-card">
         ${showStoreName ? `<div class="tag-store">${escapePrintHtml(storeTitle)}</div>` : ''}
-        <div class="tag-title">${escapePrintHtml(tag.title)}</div>
+        ${showTitle ? `<div class="tag-title">${escapePrintHtml(tag.title)}</div>` : ''}
         <div class="tag-barcode" style="height:${barcodeBoxH}mm">${svgMarkup}</div>
         ${showCode ? `<div class="tag-barcode-num" dir="ltr">${escapePrintHtml(tag.barcode)}</div>` : ''}
         ${
@@ -521,35 +573,38 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     .tag-card {
       width: ${labelWidthMm}mm;
       height: ${labelHeightMm}mm;
-      padding: ${compactPadY}mm ${compactPadX}mm;
+      padding: ${paddingYMm}mm ${paddingXMm}mm;
       border: ${spec.isA4 ? '0.25pt dashed #bbbbbb' : 'none'};
       display: flex;
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      gap: ${compactGap}mm;
+      gap: ${lineGapMm}mm;
       text-align: center;
       background: #ffffff;
       overflow: hidden;
       page-break-inside: avoid;
       break-inside: avoid;
     }
+    /* Natural line heights with zero vertical height slicing so Persian glyphs and price NEVER clip */
     .tag-store {
-      font-size: ${isCompact3Up ? '1.65mm' : '2.2mm'};
+      font-size: ${storeFontPt}pt;
       font-weight: 700;
-      line-height: 1.05;
-      height: ${isCompact3Up ? '2.0mm' : '2.6mm'};
+      line-height: 1.2;
+      flex-shrink: 0;
+      max-width: 100%;
       width: 100%;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: #111111;
+      color: #000000;
     }
     .tag-title {
-      font-size: ${isCompact3Up ? '1.95mm' : '2.6mm'};
+      font-size: ${titleFontPt}pt;
       font-weight: 800;
-      line-height: 1.05;
-      height: ${isCompact3Up ? '2.4mm' : '3.2mm'};
+      line-height: 1.2;
+      flex-shrink: 0;
+      max-width: 100%;
       width: 100%;
       white-space: nowrap;
       overflow: hidden;
@@ -558,7 +613,8 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
     .tag-barcode {
       width: 100%;
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      min-height: 3mm;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -573,24 +629,23 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
     .tag-barcode-num {
       font-family: monospace;
-      font-size: ${isCompact3Up ? '1.75mm' : '2.2mm'};
+      font-size: ${codeFontPt}pt;
       font-weight: 700;
-      line-height: 1.05;
-      height: ${isCompact3Up ? '2.0mm' : '2.5mm'};
+      line-height: 1.15;
+      flex-shrink: 0;
       width: 100%;
       white-space: nowrap;
-      overflow: hidden;
       color: #000000;
-      letter-spacing: 0.15mm;
+      letter-spacing: 0.12mm;
     }
     .tag-footer {
       width: 100%;
-      height: ${isCompact3Up ? '2.3mm' : '3.1mm'};
+      flex-shrink: 0;
       display: flex;
       align-items: center;
-      gap: 1mm;
-      line-height: 1.05;
-      overflow: hidden;
+      gap: 0.8mm;
+      line-height: 1.22;
+      overflow: visible;
     }
     .tag-footer.between {
       justify-content: space-between;
@@ -600,16 +655,17 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
     .tag-code {
       font-family: monospace;
-      font-size: ${isCompact3Up ? '1.5mm' : '2.0mm'};
+      font-size: ${Math.max(3.5, Number((codeFontPt * 0.9).toFixed(1)))}pt;
       font-weight: 700;
-      color: #111111;
+      color: #000000;
       white-space: nowrap;
     }
     .tag-price {
-      font-size: ${isCompact3Up ? '2.0mm' : '2.6mm'};
-      font-weight: 800;
+      font-size: ${priceFontPt}pt;
+      font-weight: 900;
       color: #000000;
       white-space: nowrap;
+      line-height: 1.22;
     }
   </style>
 </head>
@@ -716,8 +772,17 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
           offsetXMm,
           offsetYMm,
           showStoreName,
+          showTitle,
           showPrice,
           showCode,
+          storeFontPt,
+          titleFontPt,
+          codeFontPt,
+          priceFontPt,
+          barcodeHeightMm,
+          paddingXMm,
+          paddingYMm,
+          lineGapMm,
           formatPrice: formatCurrency,
         });
         if (rowsPngDataUrls.length > 0) {
@@ -801,8 +866,17 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         offsetXMm,
         offsetYMm,
         showStoreName,
+        showTitle,
         showPrice,
         showCode,
+        storeFontPt,
+        titleFontPt,
+        codeFontPt,
+        priceFontPt,
+        barcodeHeightMm,
+        paddingXMm,
+        paddingYMm,
+        lineGapMm,
         formatPrice: formatCurrency,
         fileName: isTest
           ? `test_row1_${safeCols}up_${labelWidthMm}x${labelHeightMm}mm.pdf`
@@ -921,32 +995,40 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
         </div>
       </div>
 
-      {/* Collapsible Millimeter Roll Calibration Panel */}
+      {/* Collapsible Full Manual POSTEK Calibration & Font Designer Panel */}
       {showCalibration && (
-        <div className="bg-white border border-[#0F5C52]/30 rounded-2xl p-4 space-y-3">
+        <div className="bg-white border border-[#0F5C52]/30 rounded-2xl p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-[#171717]">
-                کالیبراسیون دقیق رول لیبل‌پرینتر حرارتی (POSTEK / رول ۳ تایی)
+                تنظیمات دستی کامل لیبل POSTEK (ابعاد رول، فونت‌ها، ارتفاع بارکد و فاصله‌ها)
               </div>
               <div className="text-[11px] text-[#5C5C57]">
-                این تنظیمات با ذخیره، به‌صورت خودکار در بخش تنظیمات و همه پنجره‌های چاپ لیبل اعمال می‌شوند.
+                همه اعداد زنده در پیش‌نمایش و چاپ اعمال می‌شوند؛ پس از رسیدن به نتیجه دلخواه دکمه ذخیره را بزنید.
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleResetTypographyDefaults}
+                className="px-2.5 py-1.5 bg-[#F7F7F5] hover:bg-[#EFEFEA] border border-[#E5E5DF] text-[#5C5C57] rounded-xl text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>بازنشانی پیش‌فرض</span>
+              </button>
               <button
                 type="button"
                 disabled={isExportingPdf}
                 onClick={() => void handleExportPdf(getSampleRowTags(), true)}
-                className="px-3 py-1.5 bg-[#ECF5F3] hover:bg-[#DCEEE9] border border-[#0F5C52]/30 text-[#0F5C52] rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
+                className="px-2.5 py-1.5 bg-[#ECF5F3] hover:bg-[#DCEEE9] border border-[#0F5C52]/30 text-[#0F5C52] rounded-xl text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition"
               >
                 <FileDown className="w-3.5 h-3.5" />
-                <span>تست ۱ ردیف PDF</span>
+                <span>تست PDF</span>
               </button>
               <button
                 type="button"
                 onClick={handlePrintTestRow}
-                className="px-3 py-1.5 bg-[#F7F7F5] hover:bg-[#EFEFEA] border border-[#E5E5DF] text-[#171717] rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
+                className="px-2.5 py-1.5 bg-[#F7F7F5] hover:bg-[#EFEFEA] border border-[#E5E5DF] text-[#171717] rounded-xl text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>چاپ تست ۱ ردیف</span>
@@ -957,115 +1039,234 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                 className="px-3.5 py-1.5 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>ذخیره در تنظیمات</span>
+                <span>ذخیره دائم POSTEK</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs tabular-nums">
-            <div>
-              <label className="ledger-label mb-1">تعداد در ردیف</label>
-              <select
-                value={colsPerRow}
-                onChange={(e) => setColsPerRow(Number(e.target.value))}
-                className="ledger-input py-1.5 text-xs font-bold"
-              >
-                <option value={3}>۳ تایی</option>
-                <option value={2}>۲ تایی</option>
-                <option value={1}>تکی</option>
-                <option value={4}>۴ تایی</option>
-              </select>
+          {/* Row 1: Roll & Sticker Physical Dimensions (mm) */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-[#0F5C52]">
+              ۱. ابعاد فیزیکی رول و جایگاه لیبل (میلی‌متر)
             </div>
-            <div>
-              <label className="ledger-label mb-1">عرض لیبل (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={18}
-                max={120}
-                dir="ltr"
-                value={labelWidthMm}
-                onChange={(e) => setLabelWidthMm(Math.max(18, Number(e.target.value) || 32))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs tabular-nums">
+              <div>
+                <label className="ledger-label mb-1">تعداد در ردیف</label>
+                <select
+                  value={colsPerRow}
+                  onChange={(e) => setColsPerRow(Number(e.target.value))}
+                  className="ledger-input py-1.5 text-xs font-bold"
+                >
+                  <option value={3}>۳ تایی</option>
+                  <option value={2}>۲ تایی</option>
+                  <option value={1}>تکی</option>
+                  <option value={4}>۴ تایی</option>
+                </select>
+              </div>
+              <div>
+                <label className="ledger-label mb-1">عرض لیبل (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={18}
+                  max={120}
+                  dir="ltr"
+                  value={labelWidthMm}
+                  onChange={(e) => setLabelWidthMm(Math.max(18, Number(e.target.value) || 32))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">ارتفاع لیبل (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={12}
+                  max={100}
+                  dir="ltr"
+                  value={labelHeightMm}
+                  onChange={(e) => setLabelHeightMm(Math.max(12, Number(e.target.value) || 20))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فاصله افقی (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={20}
+                  dir="ltr"
+                  value={gapXMm}
+                  onChange={(e) => setGapXMm(Math.max(0, Number(e.target.value) || 0))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فاصله عمودی (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={20}
+                  dir="ltr"
+                  value={gapYMm}
+                  onChange={(e) => setGapYMm(Math.max(0, Number(e.target.value) || 0))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">حاشیه کنار رول</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={20}
+                  dir="ltr"
+                  value={marginXMm}
+                  onChange={(e) => setMarginXMm(Math.max(0, Number(e.target.value) || 0))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">جابجایی X (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={-15}
+                  max={15}
+                  dir="ltr"
+                  value={offsetXMm}
+                  onChange={(e) => setOffsetXMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">جابجایی Y (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={-15}
+                  max={15}
+                  dir="ltr"
+                  value={offsetYMm}
+                  onChange={(e) => setOffsetYMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
             </div>
-            <div>
-              <label className="ledger-label mb-1">ارتفاع لیبل (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={12}
-                max={100}
-                dir="ltr"
-                value={labelHeightMm}
-                onChange={(e) => setLabelHeightMm(Math.max(12, Number(e.target.value) || 20))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
+          </div>
+
+          {/* Row 2: Manual Typography, Barcode Height & Internal Padding */}
+          <div className="space-y-1.5 pt-2.5 border-t border-[#EFEFEA]">
+            <div className="text-[11px] font-bold text-[#0F5C52]">
+              ۲. تنظیم دستی فونت‌ها، ارتفاع بارکد و فاصله خطوط داخل هر لیبل
             </div>
-            <div>
-              <label className="ledger-label mb-1">فاصله افقی (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={0}
-                max={20}
-                dir="ltr"
-                value={gapXMm}
-                onChange={(e) => setGapXMm(Math.max(0, Number(e.target.value) || 0))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
-            </div>
-            <div>
-              <label className="ledger-label mb-1">فاصله عمودی (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={0}
-                max={20}
-                dir="ltr"
-                value={gapYMm}
-                onChange={(e) => setGapYMm(Math.max(0, Number(e.target.value) || 0))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
-            </div>
-            <div>
-              <label className="ledger-label mb-1">حاشیه کنار (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={0}
-                max={20}
-                dir="ltr"
-                value={marginXMm}
-                onChange={(e) => setMarginXMm(Math.max(0, Number(e.target.value) || 0))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
-            </div>
-            <div>
-              <label className="ledger-label mb-1">جابجایی X (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={-15}
-                max={15}
-                dir="ltr"
-                value={offsetXMm}
-                onChange={(e) => setOffsetXMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
-            </div>
-            <div>
-              <label className="ledger-label mb-1">جابجایی Y (mm)</label>
-              <input
-                type="number"
-                step="0.5"
-                min={-15}
-                max={15}
-                dir="ltr"
-                value={offsetYMm}
-                onChange={(e) => setOffsetYMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
-                className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
-              />
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs tabular-nums">
+              <div>
+                <label className="ledger-label mb-1">فونت فروشگاه (pt)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={3.5}
+                  max={16}
+                  dir="ltr"
+                  value={storeFontPt}
+                  onChange={(e) => setStoreFontPt(Math.max(3.5, Math.min(16, Number(e.target.value) || 5)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فونت نام کالا (pt)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={3.5}
+                  max={18}
+                  dir="ltr"
+                  value={titleFontPt}
+                  onChange={(e) => setTitleFontPt(Math.max(3.5, Math.min(18, Number(e.target.value) || 5.5)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">ارتفاع بارکد (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={3}
+                  max={25}
+                  dir="ltr"
+                  value={barcodeHeightMm}
+                  onChange={(e) => setBarcodeHeightMm(Math.max(3, Math.min(25, Number(e.target.value) || 6)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فونت کد بارکد (pt)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={3.5}
+                  max={14}
+                  dir="ltr"
+                  value={codeFontPt}
+                  onChange={(e) => setCodeFontPt(Math.max(3.5, Math.min(14, Number(e.target.value) || 5)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فونت مبلغ/قیمت (pt)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={4}
+                  max={18}
+                  dir="ltr"
+                  value={priceFontPt}
+                  onChange={(e) => setPriceFontPt(Math.max(4, Math.min(18, Number(e.target.value) || 6)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فاصله چپ/راست (mm)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={10}
+                  dir="ltr"
+                  value={paddingXMm}
+                  onChange={(e) => setPaddingXMm(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فاصله بالا/پایین (mm)</label>
+                <input
+                  type="number"
+                  step="0.2"
+                  min={0}
+                  max={8}
+                  dir="ltr"
+                  value={paddingYMm}
+                  onChange={(e) => setPaddingYMm(Math.max(0, Math.min(8, Number(e.target.value) || 0)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="ledger-label mb-1">فاصله خطوط (mm)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  max={4}
+                  dir="ltr"
+                  value={lineGapMm}
+                  onChange={(e) => setLineGapMm(Math.max(0, Math.min(4, Number(e.target.value) || 0)))}
+                  className="ledger-input py-1.5 text-xs text-center font-mono font-bold"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -1168,7 +1369,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                   ))}
                 </select>
               </div>
-              <div className="flex flex-wrap items-end gap-4 pb-1">
+              <div className="flex flex-wrap items-end gap-3 pb-1">
                 <label className="flex items-center gap-1.5 text-xs text-[#171717] cursor-pointer">
                   <input
                     type="checkbox"
@@ -1177,6 +1378,15 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                     className="accent-[#0F5C52]"
                   />
                   <span>نام فروشگاه</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-xs text-[#171717] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showTitle}
+                    onChange={(e) => setShowTitle(e.target.checked)}
+                    className="accent-[#0F5C52]"
+                  />
+                  <span>نام کالا</span>
                 </label>
                 <label className="flex items-center gap-1.5 text-xs text-[#171717] cursor-pointer">
                   <input
@@ -1326,37 +1536,51 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                         return (
                           <div
                             key={tag.key}
-                            className="border border-[#D4D4CC] rounded-lg p-1.5 bg-white flex flex-col items-center justify-between text-center gap-0.5 min-w-0"
+                            className="border border-[#D4D4CC] rounded-lg p-1.5 bg-white flex flex-col items-center justify-center text-center min-w-0"
+                            style={{ gap: `${Math.max(1, lineGapMm * 3)}px` }}
                           >
                             {showStoreName && (
-                              <div className="text-[9px] font-bold text-[#5C5C57] truncate w-full">
+                              <div
+                                className="font-bold text-[#171717] truncate w-full leading-tight"
+                                style={{ fontSize: `${Math.max(7, storeFontPt * 1.45)}px` }}
+                              >
                                 {storeTitle}
                               </div>
                             )}
-                            <div className="text-[10.5px] font-bold text-[#171717] line-clamp-1 w-full">
-                              {tag.title}
-                            </div>
+                            {showTitle && (
+                              <div
+                                className="font-extrabold text-[#171717] line-clamp-1 w-full leading-tight"
+                                style={{ fontSize: `${Math.max(7.5, titleFontPt * 1.45)}px` }}
+                              >
+                                {tag.title}
+                              </div>
+                            )}
                             <div className="w-full px-1">
                               <BarcodeSvg
                                 value={tag.barcode}
-                                height={computedBarcodeHeight}
+                                height={computedBarcodePreviewPx}
                                 fontSize={8}
                                 barWidth={isCompact3Up ? 1.0 : 1.15}
                                 displayValue={false}
                               />
                             </div>
                             {showCode && (
-                              <div className="text-[8.5px] font-mono font-bold text-[#171717] leading-none tracking-wide" dir="ltr">
+                              <div
+                                className="font-mono font-bold text-[#171717] leading-tight tracking-wide"
+                                style={{ fontSize: `${Math.max(7, codeFontPt * 1.4)}px` }}
+                                dir="ltr"
+                              >
                                 {tag.barcode}
                               </div>
                             )}
                             {(showPrice || showSecondaryCode) && (
                               <div
-                                className={`flex items-center w-full pt-0.5 text-[9.5px] tabular-nums gap-1 ${
+                                className={`flex items-center w-full tabular-nums gap-1 leading-tight ${
                                   showPrice && showSecondaryCode
                                     ? 'justify-between'
                                     : 'justify-center'
                                 }`}
+                                style={{ fontSize: `${Math.max(8, priceFontPt * 1.45)}px` }}
                               >
                                 {showSecondaryCode && (
                                   <span

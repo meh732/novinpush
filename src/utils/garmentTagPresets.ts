@@ -101,6 +101,54 @@ export const GARMENT_TAG_LAYOUT_SPECS: Record<TagLayoutMode, GarmentTagLayoutSpe
   },
 };
 
+export interface TagTypographyDefaults {
+  storeFontPt: number;
+  titleFontPt: number;
+  codeFontPt: number;
+  priceFontPt: number;
+  barcodeHeightMm: number;
+  paddingXMm: number;
+  paddingYMm: number;
+  lineGapMm: number;
+}
+
+export function getDefaultTagTypography(labelHeightMm: number): TagTypographyDefaults {
+  if (labelHeightMm <= 21) {
+    return {
+      storeFontPt: 5.0,
+      titleFontPt: 5.5,
+      codeFontPt: 5.0,
+      priceFontPt: 6.0,
+      barcodeHeightMm: 6.0,
+      paddingXMm: 1.5,
+      paddingYMm: 0.5,
+      lineGapMm: 0.25,
+    };
+  }
+  if (labelHeightMm <= 26) {
+    return {
+      storeFontPt: 5.8,
+      titleFontPt: 6.5,
+      codeFontPt: 5.5,
+      priceFontPt: 7.0,
+      barcodeHeightMm: 7.5,
+      paddingXMm: 1.8,
+      paddingYMm: 0.7,
+      lineGapMm: 0.35,
+    };
+  }
+  return {
+    storeFontPt: 6.8,
+    titleFontPt: 7.5,
+    codeFontPt: 6.2,
+    priceFontPt: 8.2,
+    barcodeHeightMm: 10.0,
+    paddingXMm: 2.0,
+    paddingYMm: 1.0,
+    lineGapMm: 0.45,
+  };
+}
+
 export interface ResolvedTagPrintSettings {
   presetMode: TagLayoutMode;
   colsPerRow: number;
@@ -112,8 +160,17 @@ export interface ResolvedTagPrintSettings {
   offsetXMm: number;
   offsetYMm: number;
   showStoreName: boolean;
+  showTitle: boolean;
   showPrice: boolean;
   showCode: boolean;
+  storeFontPt: number;
+  titleFontPt: number;
+  codeFontPt: number;
+  priceFontPt: number;
+  barcodeHeightMm: number;
+  paddingXMm: number;
+  paddingYMm: number;
+  lineGapMm: number;
 }
 
 export function isValidTagLayoutMode(value: unknown): value is TagLayoutMode {
@@ -153,6 +210,12 @@ export function resolveTagPrintSettings(
       ? Math.max(-15, Math.min(15, Number(sp.tagOffsetYMm)))
       : 0;
 
+  const typo = getDefaultTagTypography(labelHeightMm);
+  const clampNum = (val: unknown, min: number, max: number, fallback: number) =>
+    val !== undefined && val !== null && Number.isFinite(Number(val))
+      ? Math.max(min, Math.min(max, Number(val)))
+      : fallback;
+
   return {
     presetMode,
     colsPerRow,
@@ -164,8 +227,17 @@ export function resolveTagPrintSettings(
     offsetXMm,
     offsetYMm,
     showStoreName: sp.tagShowStoreName ?? true,
+    showTitle: sp.tagShowTitle ?? true,
     showPrice: sp.tagShowPrice ?? true,
     showCode: sp.tagShowCode ?? true,
+    storeFontPt: clampNum(sp.tagStoreFontPt, 3.5, 16, typo.storeFontPt),
+    titleFontPt: clampNum(sp.tagTitleFontPt, 3.5, 18, typo.titleFontPt),
+    codeFontPt: clampNum(sp.tagCodeFontPt, 3.5, 14, typo.codeFontPt),
+    priceFontPt: clampNum(sp.tagPriceFontPt, 4.0, 18, typo.priceFontPt),
+    barcodeHeightMm: clampNum(sp.tagBarcodeHeightMm, 3.0, 25, typo.barcodeHeightMm),
+    paddingXMm: clampNum(sp.tagPaddingXMm, 0, 10, typo.paddingXMm),
+    paddingYMm: clampNum(sp.tagPaddingYMm, 0, 8, typo.paddingYMm),
+    lineGapMm: clampNum(sp.tagLineGapMm, 0, 4, typo.lineGapMm),
   };
 }
 

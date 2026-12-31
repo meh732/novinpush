@@ -576,6 +576,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     // OFF by default per user request
     showBarcodeOnReceipt: settings.storePrint?.showBarcodeOnReceipt === true,
     autoPrintReceiptOnPosSale: settings.storePrint?.autoPrintReceiptOnPosSale !== false,
+    receiptBottomFeedMm: Number(settings.storePrint?.receiptBottomFeedMm ?? 0),
   }));
 
   useEffect(() => {
@@ -590,6 +591,18 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   // Exact physical thermal head width: 72mm for 80mm roll (XP-80), 48mm for 58mm roll (XP-58)
   const headWidthMm = paperMm === 58 ? 48 : 72;
   const printInnerMm = paperMm === 58 ? 46 : 68;
+  const bottomFeedMm = Math.max(0, Math.min(50, Number(draft.receiptBottomFeedMm) || 0));
+
+  const setReceiptBottomFeedMode = (mm: number) => {
+    const safeMm = Math.max(0, Math.min(50, Math.round(mm)));
+    setDraft((prev) => ({ ...prev, receiptBottomFeedMm: safeMm }));
+    updateSettings({
+      storePrint: {
+        ...(settings.storePrint || {}),
+        receiptBottomFeedMm: safeMm,
+      },
+    });
+  };
 
   const esc = (value: unknown): string =>
     String(value ?? '')
@@ -923,7 +936,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   <style>
     @page {
       size: portrait;
-      margin: 0;
+      margin: 0mm !important;
     }
     * {
       box-sizing: border-box;
@@ -1056,23 +1069,25 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       white-space: pre-wrap;
       line-height: 1.3;
     }
-    /* Forces thermal printhead to advance ~24mm past the tear-bar/cutter blade so footer is never trapped inside */
-    #xp-feed-anchor {
-      height: ${paperMm === 58 ? 18 : 24}mm;
+    ${
+      bottomFeedMm > 0
+        ? `#xp-feed-anchor {
+      height: ${bottomFeedMm}mm;
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      font-size: 6px;
-      font-weight: 900;
+      font-size: 4px;
       line-height: 1;
       color: #000000;
+    }`
+        : ''
     }
   </style>
 </head>
 <body>
   <div id="thermal-sheet">
     ${innerHtml}
-    <div id="xp-feed-anchor">·</div>
+    ${bottomFeedMm > 0 ? '<div id="xp-feed-anchor">.</div>' : ''}
   </div>
 </body>
 </html>`;
@@ -1446,6 +1461,44 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
                   <span>این متن به‌عنوان متن دائمی پایین فیش ذخیره شد.</span>
                 </div>
               )}
+            </div>
+            {/* Cut / Feed mode toggle for XP-80 auto-cutter vs manual tear bar */}
+            <div className="no-print w-full bg-white border border-[#E5E5DF] rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-[#171717]">حالت برش کاغذ پرینتر</span>
+                <button
+                  type="button"
+                  onClick={() => downloadWindowsXp80AutoSetupBat({ paperWidthMm: paperMm })}
+                  className="text-[10.5px] font-bold text-[#0F5C52] hover:underline flex items-center gap-1"
+                >
+                  <Wand2 className="w-3 h-3" />
+                  <span>فعال‌سازی کاتر خودکار XP-{paperMm}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setReceiptBottomFeedMode(0)}
+                  className={`py-1.5 px-2 rounded-lg border font-bold transition ${
+                    bottomFeedMm === 0
+                      ? 'bg-[#ECF5F3] border-[#0F5C52] text-[#0F5C52]'
+                      : 'bg-[#F7F7F5] border-[#E5E5DF] text-[#5C5C57] hover:bg-[#EFEFEA]'
+                  }`}
+                >
+                  کاتر خودکار (بدون خالی بالا)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptBottomFeedMode(35)}
+                  className={`py-1.5 px-2 rounded-lg border font-bold transition ${
+                    bottomFeedMm > 0
+                      ? 'bg-[#ECF5F3] border-[#0F5C52] text-[#0F5C52]'
+                      : 'bg-[#F7F7F5] border-[#E5E5DF] text-[#5C5C57] hover:bg-[#EFEFEA]'
+                  }`}
+                >
+                  برش دستی (تغذیه ۳۵mm)
+                </button>
+              </div>
             </div>
           </div>
         </div>

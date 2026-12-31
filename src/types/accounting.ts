@@ -372,6 +372,7 @@ export interface StorePrintSettings {
   showCashierOnReceipt?: boolean;
   showBarcodeOnReceipt?: boolean;
   autoPrintReceiptOnPosSale?: boolean;
+  receiptBottomFeedMm?: number;
   tagPresetMode?: string;
   tagColsPerRow?: number;
   tagWidthMm?: number;
@@ -382,8 +383,17 @@ export interface StorePrintSettings {
   tagOffsetXMm?: number;
   tagOffsetYMm?: number;
   tagShowStoreName?: boolean;
+  tagShowTitle?: boolean;
   tagShowPrice?: boolean;
   tagShowCode?: boolean;
+  tagStoreFontPt?: number;
+  tagTitleFontPt?: number;
+  tagCodeFontPt?: number;
+  tagPriceFontPt?: number;
+  tagBarcodeHeightMm?: number;
+  tagPaddingXMm?: number;
+  tagPaddingYMm?: number;
+  tagLineGapMm?: number;
 }
 
 export type CashRegisterClosingStatus = 'pending_manager' | 'approved' | 'rejected';

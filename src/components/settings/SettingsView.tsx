@@ -57,6 +57,7 @@ import {
   GARMENT_TAG_LAYOUT_SPECS,
   TagLayoutMode,
   computeTagRollWidthMm,
+  getDefaultTagTypography,
   resolveTagPrintSettings,
 } from '../../utils/garmentTagPresets';
 
@@ -195,8 +196,17 @@ export const SettingsView: React.FC = () => {
   const [tagOffsetXMm, setTagOffsetXMm] = useState<number>(initialTagSettings.offsetXMm);
   const [tagOffsetYMm, setTagOffsetYMm] = useState<number>(initialTagSettings.offsetYMm);
   const [tagShowStoreName, setTagShowStoreName] = useState<boolean>(initialTagSettings.showStoreName);
+  const [tagShowTitle, setTagShowTitle] = useState<boolean>(initialTagSettings.showTitle);
   const [tagShowPrice, setTagShowPrice] = useState<boolean>(initialTagSettings.showPrice);
   const [tagShowCode, setTagShowCode] = useState<boolean>(initialTagSettings.showCode);
+  const [tagStoreFontPt, setTagStoreFontPt] = useState<number>(initialTagSettings.storeFontPt);
+  const [tagTitleFontPt, setTagTitleFontPt] = useState<number>(initialTagSettings.titleFontPt);
+  const [tagCodeFontPt, setTagCodeFontPt] = useState<number>(initialTagSettings.codeFontPt);
+  const [tagPriceFontPt, setTagPriceFontPt] = useState<number>(initialTagSettings.priceFontPt);
+  const [tagBarcodeHeightMm, setTagBarcodeHeightMm] = useState<number>(initialTagSettings.barcodeHeightMm);
+  const [tagPaddingXMm, setTagPaddingXMm] = useState<number>(initialTagSettings.paddingXMm);
+  const [tagPaddingYMm, setTagPaddingYMm] = useState<number>(initialTagSettings.paddingYMm);
+  const [tagLineGapMm, setTagLineGapMm] = useState<number>(initialTagSettings.lineGapMm);
   const [continueInvoiceNumberAcrossYears, setContinueInvoiceNumberAcrossYears] = useState(
     settings.numbering?.continueInvoiceNumberAcrossYears ?? false
   );
@@ -368,8 +378,17 @@ export const SettingsView: React.FC = () => {
     setTagOffsetXMm(resolvedTags.offsetXMm);
     setTagOffsetYMm(resolvedTags.offsetYMm);
     setTagShowStoreName(resolvedTags.showStoreName);
+    setTagShowTitle(resolvedTags.showTitle);
     setTagShowPrice(resolvedTags.showPrice);
     setTagShowCode(resolvedTags.showCode);
+    setTagStoreFontPt(resolvedTags.storeFontPt);
+    setTagTitleFontPt(resolvedTags.titleFontPt);
+    setTagCodeFontPt(resolvedTags.codeFontPt);
+    setTagPriceFontPt(resolvedTags.priceFontPt);
+    setTagBarcodeHeightMm(resolvedTags.barcodeHeightMm);
+    setTagPaddingXMm(resolvedTags.paddingXMm);
+    setTagPaddingYMm(resolvedTags.paddingYMm);
+    setTagLineGapMm(resolvedTags.lineGapMm);
     setContinueInvoiceNumberAcrossYears(
       settings.numbering?.continueInvoiceNumberAcrossYears ?? false
     );
@@ -479,8 +498,17 @@ export const SettingsView: React.FC = () => {
         tagOffsetXMm: Math.max(-15, Math.min(15, Number(tagOffsetXMm) || 0)),
         tagOffsetYMm: Math.max(-15, Math.min(15, Number(tagOffsetYMm) || 0)),
         tagShowStoreName,
+        tagShowTitle,
         tagShowPrice,
         tagShowCode,
+        tagStoreFontPt: Math.max(3.5, Math.min(16, Number(tagStoreFontPt) || 5)),
+        tagTitleFontPt: Math.max(3.5, Math.min(18, Number(tagTitleFontPt) || 5.5)),
+        tagCodeFontPt: Math.max(3.5, Math.min(14, Number(tagCodeFontPt) || 5)),
+        tagPriceFontPt: Math.max(4, Math.min(18, Number(tagPriceFontPt) || 6)),
+        tagBarcodeHeightMm: Math.max(3, Math.min(25, Number(tagBarcodeHeightMm) || 6)),
+        tagPaddingXMm: Math.max(0, Math.min(10, Number(tagPaddingXMm) || 0)),
+        tagPaddingYMm: Math.max(0, Math.min(8, Number(tagPaddingYMm) || 0)),
+        tagLineGapMm: Math.max(0, Math.min(4, Number(tagLineGapMm) || 0)),
       },
       numbering: {
         continueInvoiceNumberAcrossYears,
@@ -1093,6 +1121,15 @@ export const SettingsView: React.FC = () => {
                         setTagGapXMm(preset.gapXMm);
                         setTagGapYMm(preset.gapYMm);
                         setTagMarginXMm(preset.marginXMm);
+                        const typo = getDefaultTagTypography(preset.heightMm);
+                        setTagStoreFontPt(typo.storeFontPt);
+                        setTagTitleFontPt(typo.titleFontPt);
+                        setTagCodeFontPt(typo.codeFontPt);
+                        setTagPriceFontPt(typo.priceFontPt);
+                        setTagBarcodeHeightMm(typo.barcodeHeightMm);
+                        setTagPaddingXMm(typo.paddingXMm);
+                        setTagPaddingYMm(typo.paddingYMm);
+                        setTagLineGapMm(typo.lineGapMm);
                       }
                     }}
                     className="ledger-input py-1.5 text-xs bg-white font-semibold"
@@ -1117,11 +1154,11 @@ export const SettingsView: React.FC = () => {
                   <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={tagShowPrice}
-                      onChange={(e) => setTagShowPrice(e.target.checked)}
+                      checked={tagShowTitle}
+                      onChange={(e) => setTagShowTitle(e.target.checked)}
                       className="accent-[#0F5C52]"
                     />
-                    <span>قیمت فروش</span>
+                    <span>نام کالا</span>
                   </label>
                   <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
                     <input
@@ -1131,6 +1168,15 @@ export const SettingsView: React.FC = () => {
                       className="accent-[#0F5C52]"
                     />
                     <span>کد زیر بارکد</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#171717] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tagShowPrice}
+                      onChange={(e) => setTagShowPrice(e.target.checked)}
+                      className="accent-[#0F5C52]"
+                    />
+                    <span>قیمت فروش</span>
                   </label>
                 </div>
               </div>
@@ -1239,6 +1285,141 @@ export const SettingsView: React.FC = () => {
                     onChange={(e) => setTagOffsetYMm(Math.max(-15, Math.min(15, Number(e.target.value) || 0)))}
                     className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
                   />
+                </div>
+              </div>
+
+              {/* Manual Typography, Barcode Height & Inner Spacing Controls */}
+              <div className="pt-2.5 border-t border-[#D6E8E4] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#171717] text-[11px]">
+                    تنظیم دستی فونت‌ها، ارتفاع بارکد و فاصله داخلی لیبل
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const typo = getDefaultTagTypography(tagHeightMm);
+                      setTagStoreFontPt(typo.storeFontPt);
+                      setTagTitleFontPt(typo.titleFontPt);
+                      setTagCodeFontPt(typo.codeFontPt);
+                      setTagPriceFontPt(typo.priceFontPt);
+                      setTagBarcodeHeightMm(typo.barcodeHeightMm);
+                      setTagPaddingXMm(typo.paddingXMm);
+                      setTagPaddingYMm(typo.paddingYMm);
+                      setTagLineGapMm(typo.lineGapMm);
+                      setTagOffsetXMm(0);
+                      setTagOffsetYMm(0);
+                    }}
+                    className="px-2.5 py-1 bg-white hover:bg-[#F7F7F5] text-[#5C5C57] border border-[#D6E8E4] rounded-lg text-[11px] font-semibold transition"
+                  >
+                    بازنشانی پیش‌فرض فونت‌ها
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-[11px] tabular-nums">
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">فونت فروشگاه (pt)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={3.5}
+                      max={16}
+                      dir="ltr"
+                      value={tagStoreFontPt}
+                      onChange={(e) => setTagStoreFontPt(Math.max(3.5, Math.min(16, Number(e.target.value) || 5)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">فونت کالا (pt)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={3.5}
+                      max={18}
+                      dir="ltr"
+                      value={tagTitleFontPt}
+                      onChange={(e) => setTagTitleFontPt(Math.max(3.5, Math.min(18, Number(e.target.value) || 5.5)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">ارتفاع بارکد (mm)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={3}
+                      max={25}
+                      dir="ltr"
+                      value={tagBarcodeHeightMm}
+                      onChange={(e) => setTagBarcodeHeightMm(Math.max(3, Math.min(25, Number(e.target.value) || 6)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">فونت کد (pt)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={3.5}
+                      max={14}
+                      dir="ltr"
+                      value={tagCodeFontPt}
+                      onChange={(e) => setTagCodeFontPt(Math.max(3.5, Math.min(14, Number(e.target.value) || 5)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">فونت مبلغ (pt)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={4}
+                      max={18}
+                      dir="ltr"
+                      value={tagPriceFontPt}
+                      onChange={(e) => setTagPriceFontPt(Math.max(4, Math.min(18, Number(e.target.value) || 6)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">حاشیه چپ/راست</label>
+                    <input
+                      type="number"
+                      step="0.2"
+                      min={0}
+                      max={10}
+                      dir="ltr"
+                      value={tagPaddingXMm}
+                      onChange={(e) => setTagPaddingXMm(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">حاشیه بالا/پایین</label>
+                    <input
+                      type="number"
+                      step="0.2"
+                      min={0}
+                      max={8}
+                      dir="ltr"
+                      value={tagPaddingYMm}
+                      onChange={(e) => setTagPaddingYMm(Math.max(0, Math.min(8, Number(e.target.value) || 0)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#5C5C57] mb-1">فاصله خطوط</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0}
+                      max={4}
+                      dir="ltr"
+                      value={tagLineGapMm}
+                      onChange={(e) => setTagLineGapMm(Math.max(0, Math.min(4, Number(e.target.value) || 0)))}
+                      className="ledger-input py-1.5 text-xs bg-white text-center font-mono font-bold"
+                    />
+                  </div>
                 </div>
               </div>
 

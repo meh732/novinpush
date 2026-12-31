@@ -22,8 +22,17 @@ export interface ExactTagPdfOptions {
   offsetXMm: number;
   offsetYMm: number;
   showStoreName: boolean;
+  showTitle?: boolean;
   showPrice: boolean;
   showCode: boolean;
+  storeFontPt?: number;
+  titleFontPt?: number;
+  codeFontPt?: number;
+  priceFontPt?: number;
+  barcodeHeightMm?: number;
+  paddingXMm?: number;
+  paddingYMm?: number;
+  lineGapMm?: number;
   formatPrice: (amount: number, currency: string) => string;
   fileName?: string;
 }
@@ -168,8 +177,17 @@ export async function exportGarmentTagsExactPdf(
     offsetXMm,
     offsetYMm,
     showStoreName,
+    showTitle = true,
     showPrice,
     showCode,
+    storeFontPt,
+    titleFontPt,
+    codeFontPt,
+    priceFontPt,
+    barcodeHeightMm,
+    paddingXMm,
+    paddingYMm,
+    lineGapMm,
     formatPrice,
     fileName,
   } = options;
@@ -209,9 +227,10 @@ export async function exportGarmentTagsExactPdf(
 
   // Explicit helper to paint one single sticker strictly within [x, y, labelWidthMm, labelHeightMm]
   const drawSticker = (tag: ExactTagPdfItem, cellX: number, cellY: number) => {
+    const ptToMm = 0.3528;
     const isCompact = !isA4 && labelHeightMm <= 24;
-    const padX = isCompact ? Math.max(1.8, labelWidthMm * 0.065) : Math.max(2.2, labelWidthMm * 0.06);
-    const padY = isCompact ? 0.9 : 1.3;
+    const padX = paddingXMm !== undefined ? paddingXMm : isCompact ? 1.5 : 2.0;
+    const padY = paddingYMm !== undefined ? paddingYMm : isCompact ? 0.5 : 0.9;
     const innerW = Math.max(12, labelWidthMm - padX * 2);
     const innerH = Math.max(10, labelHeightMm - padY * 2);
     const innerX = cellX + padX;
@@ -226,23 +245,28 @@ export async function exportGarmentTagsExactPdf(
     }
 
     const showSecondary = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+    const storeFontMm = (storeFontPt ?? (isCompact ? 5.0 : 6.2)) * ptToMm;
+    const titleFontMm = (titleFontPt ?? (isCompact ? 5.5 : 6.8)) * ptToMm;
+    const codeFontMm = (codeFontPt ?? (isCompact ? 5.0 : 5.8)) * ptToMm;
+    const priceFontMm = (priceFontPt ?? (isCompact ? 6.0 : 7.4)) * ptToMm;
+    const gap = lineGapMm !== undefined ? lineGapMm : isCompact ? 0.25 : 0.4;
 
-    // Exact vertical millimeter budget so NO element ever spills onto the next sticker row
-    const gap = isCompact ? 0.3 : 0.45;
-    const storeH = showStoreName ? (isCompact ? 2.0 : 2.6) : 0;
-    const titleH = isCompact ? 2.4 : 3.2;
-    const codeNumH = showCode ? (isCompact ? 2.0 : 2.5) : 0;
-    const footerH = showPrice || showSecondary ? (isCompact ? 2.3 : 3.1) : 0;
+    // Generous 1.45x box height per line so Persian ascenders/descenders NEVER clip
+    const storeH = showStoreName ? Number((storeFontMm * 1.42).toFixed(2)) : 0;
+    const titleH = showTitle ? Number((titleFontMm * 1.45).toFixed(2)) : 0;
+    const codeNumH = showCode ? Number((codeFontMm * 1.35).toFixed(2)) : 0;
+    const footerH = showPrice || showSecondary ? Number((priceFontMm * 1.48).toFixed(2)) : 0;
 
     const visibleBlocks =
       (showStoreName ? 1 : 0) +
-      1 + // title
+      (showTitle ? 1 : 0) +
       1 + // barcode
       (showCode ? 1 : 0) +
       (showPrice || showSecondary ? 1 : 0);
     const totalGaps = Math.max(0, visibleBlocks - 1) * gap;
     const reservedTextH = storeH + titleH + codeNumH + footerH + totalGaps;
-    const barcodeH = Math.max(4.5, Math.min(isCompact ? 11 : 16, innerH - reservedTextH));
+    const requestedBarcodeH = barcodeHeightMm ?? (isCompact ? 6.0 : 8.5);
+    const barcodeH = Math.max(3.2, Math.min(requestedBarcodeH, Math.max(3.2, innerH - reservedTextH)));
 
     const actualTotalH = reservedTextH + barcodeH;
     let cursorY = innerY + Math.max(0, (innerH - actualTotalH) / 2);
@@ -251,9 +275,9 @@ export async function exportGarmentTagsExactPdf(
       const url = renderTextLineDataUrl(storeTitle, {
         widthMm: innerW,
         heightMm: storeH,
-        fontSizeMm: isCompact ? 1.65 : 2.2,
+        fontSizeMm: storeFontMm,
         fontWeight: '700',
-        color: '#222222',
+        color: '#111111',
       });
       if (url) {
         pdf.addImage(url, 'PNG', innerX, cursorY, innerW, storeH);
@@ -261,11 +285,11 @@ export async function exportGarmentTagsExactPdf(
       cursorY += storeH + gap;
     }
 
-    if (tag.title.trim()) {
+    if (showTitle && tag.title.trim()) {
       const url = renderTextLineDataUrl(tag.title, {
         widthMm: innerW,
         heightMm: titleH,
-        fontSizeMm: isCompact ? 1.95 : 2.6,
+        fontSizeMm: titleFontMm,
         fontWeight: '800',
         color: '#000000',
       });
@@ -282,7 +306,7 @@ export async function exportGarmentTagsExactPdf(
       const url = renderTextLineDataUrl(tag.barcode.trim(), {
         widthMm: innerW,
         heightMm: codeNumH,
-        fontSizeMm: isCompact ? 1.75 : 2.2,
+        fontSizeMm: codeFontMm,
         fontWeight: '700',
         fontFamily: 'monospace',
         color: '#000000',
@@ -300,17 +324,17 @@ export async function exportGarmentTagsExactPdf(
         const leftUrl = renderTextLineDataUrl(tag.code, {
           widthMm: innerW * 0.36,
           heightMm: footerH,
-          fontSizeMm: isCompact ? 1.5 : 2.0,
+          fontSizeMm: Math.min(codeFontMm, priceFontMm * 0.85),
           fontWeight: '700',
           fontFamily: 'monospace',
-          color: '#222222',
+          color: '#111111',
           align: 'left',
           direction: 'ltr',
         });
         const rightUrl = renderTextLineDataUrl(priceText, {
           widthMm: innerW * 0.62,
           heightMm: footerH,
-          fontSizeMm: isCompact ? 1.9 : 2.5,
+          fontSizeMm: priceFontMm,
           fontWeight: '800',
           color: '#000000',
           align: 'right',
@@ -323,7 +347,7 @@ export async function exportGarmentTagsExactPdf(
         const url = renderTextLineDataUrl(single, {
           widthMm: innerW,
           heightMm: footerH,
-          fontSizeMm: isCompact ? 2.0 : 2.6,
+          fontSizeMm: showPrice ? priceFontMm : codeFontMm,
           fontWeight: '800',
           fontFamily: showPrice ? "'Vazirmatn', 'Tahoma', sans-serif" : 'monospace',
           color: '#000000',
@@ -491,8 +515,17 @@ export async function renderGarmentTagRowsPngDataUrls(
     offsetXMm,
     offsetYMm,
     showStoreName,
+    showTitle = true,
     showPrice,
     showCode,
+    storeFontPt,
+    titleFontPt,
+    codeFontPt,
+    priceFontPt,
+    barcodeHeightMm,
+    paddingXMm,
+    paddingYMm,
+    lineGapMm,
     formatPrice,
   } = options;
 
@@ -511,6 +544,7 @@ export async function renderGarmentTagRowsPngDataUrls(
 
   // 203 DPI thermal head density (~8 px/mm)
   const pxPerMm = 8;
+  const ptToMm = 0.3528;
   const safeCols = Math.max(1, Math.min(4, Math.round(colsPerRow) || 3));
   const totalRollWidthMm = Number(
     (safeCols * labelWidthMm + Math.max(0, safeCols - 1) * gapXMm + marginXMm * 2).toFixed(1)
@@ -538,23 +572,33 @@ export async function renderGarmentTagRowsPngDataUrls(
     row.forEach((tag, cIdx) => {
       const cellX = (marginXMm + offsetXMm + cIdx * (labelWidthMm + gapXMm)) * pxPerMm;
       const cellY = offsetYMm * pxPerMm;
-      const padX = (isCompact ? Math.max(1.8, labelWidthMm * 0.065) : Math.max(2.2, labelWidthMm * 0.06)) * pxPerMm;
-      const padY = (isCompact ? 0.9 : 1.3) * pxPerMm;
+      const padX = (paddingXMm !== undefined ? paddingXMm : isCompact ? 1.5 : 2.0) * pxPerMm;
+      const padY = (paddingYMm !== undefined ? paddingYMm : isCompact ? 0.5 : 0.9) * pxPerMm;
       const innerX = cellX + padX;
       const innerY = cellY + padY;
       const innerW = Math.max(12 * pxPerMm, labelWidthMm * pxPerMm - padX * 2);
       const innerH = Math.max(10 * pxPerMm, labelHeightMm * pxPerMm - padY * 2);
 
       const showSecondary = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
-      const gap = (isCompact ? 0.3 : 0.45) * pxPerMm;
-      const storeH = showStoreName ? (isCompact ? 2.0 : 2.6) * pxPerMm : 0;
-      const titleH = (isCompact ? 2.4 : 3.2) * pxPerMm;
-      const codeNumH = showCode ? (isCompact ? 2.0 : 2.5) * pxPerMm : 0;
-      const footerH = showPrice || showSecondary ? (isCompact ? 2.3 : 3.1) * pxPerMm : 0;
+      const storeFontMm = (storeFontPt ?? (isCompact ? 5.0 : 6.2)) * ptToMm;
+      const titleFontMm = (titleFontPt ?? (isCompact ? 5.5 : 6.8)) * ptToMm;
+      const codeFontMm = (codeFontPt ?? (isCompact ? 5.0 : 5.8)) * ptToMm;
+      const priceFontMm = (priceFontPt ?? (isCompact ? 6.0 : 7.4)) * ptToMm;
+      const gap = (lineGapMm !== undefined ? lineGapMm : isCompact ? 0.25 : 0.4) * pxPerMm;
+
+      const storeH = showStoreName ? storeFontMm * 1.42 * pxPerMm : 0;
+      const titleH = showTitle ? titleFontMm * 1.45 * pxPerMm : 0;
+      const codeNumH = showCode ? codeFontMm * 1.35 * pxPerMm : 0;
+      const footerH = showPrice || showSecondary ? priceFontMm * 1.48 * pxPerMm : 0;
       const visibleBlocks =
-        (showStoreName ? 1 : 0) + 1 + 1 + (showCode ? 1 : 0) + (showPrice || showSecondary ? 1 : 0);
+        (showStoreName ? 1 : 0) +
+        (showTitle ? 1 : 0) +
+        1 +
+        (showCode ? 1 : 0) +
+        (showPrice || showSecondary ? 1 : 0);
       const reservedH = storeH + titleH + codeNumH + footerH + Math.max(0, visibleBlocks - 1) * gap;
-      const barcodeH = Math.max(4.5 * pxPerMm, Math.min((isCompact ? 11 : 16) * pxPerMm, innerH - reservedH));
+      const requestedBarcodePx = (barcodeHeightMm ?? (isCompact ? 6.0 : 8.5)) * pxPerMm;
+      const barcodeH = Math.max(3.2 * pxPerMm, Math.min(requestedBarcodePx, Math.max(3.2 * pxPerMm, innerH - reservedH)));
       let cursorY = innerY + Math.max(0, (innerH - (reservedH + barcodeH)) / 2);
 
       if (showStoreName && storeTitle.trim()) {
@@ -563,20 +607,20 @@ export async function renderGarmentTagRowsPngDataUrls(
           yPx: cursorY,
           widthPx: innerW,
           heightPx: storeH,
-          fontPx: (isCompact ? 1.65 : 2.2) * pxPerMm,
+          fontPx: storeFontMm * pxPerMm,
           fontWeight: '700',
-          color: '#222222',
+          color: '#111111',
         });
         cursorY += storeH + gap;
       }
 
-      if (tag.title.trim()) {
+      if (showTitle && tag.title.trim()) {
         drawTextOntoCanvas(ctx, tag.title, {
           xPx: innerX,
           yPx: cursorY,
           widthPx: innerW,
           heightPx: titleH,
-          fontPx: (isCompact ? 1.95 : 2.6) * pxPerMm,
+          fontPx: titleFontMm * pxPerMm,
           fontWeight: '800',
           color: '#000000',
         });
@@ -592,7 +636,7 @@ export async function renderGarmentTagRowsPngDataUrls(
           yPx: cursorY,
           widthPx: innerW,
           heightPx: codeNumH,
-          fontPx: (isCompact ? 1.75 : 2.2) * pxPerMm,
+          fontPx: codeFontMm * pxPerMm,
           fontWeight: '700',
           fontFamily: 'monospace',
           color: '#000000',
@@ -609,10 +653,10 @@ export async function renderGarmentTagRowsPngDataUrls(
             yPx: cursorY,
             widthPx: innerW * 0.36,
             heightPx: footerH,
-            fontPx: (isCompact ? 1.5 : 2.0) * pxPerMm,
+            fontPx: Math.min(codeFontMm, priceFontMm * 0.85) * pxPerMm,
             fontWeight: '700',
             fontFamily: 'monospace',
-            color: '#222222',
+            color: '#111111',
             align: 'left',
             direction: 'ltr',
           });
@@ -621,7 +665,7 @@ export async function renderGarmentTagRowsPngDataUrls(
             yPx: cursorY,
             widthPx: innerW * 0.62,
             heightPx: footerH,
-            fontPx: (isCompact ? 1.9 : 2.5) * pxPerMm,
+            fontPx: priceFontMm * pxPerMm,
             fontWeight: '800',
             color: '#000000',
             align: 'right',
@@ -633,7 +677,7 @@ export async function renderGarmentTagRowsPngDataUrls(
             yPx: cursorY,
             widthPx: innerW,
             heightPx: footerH,
-            fontPx: (isCompact ? 2.0 : 2.6) * pxPerMm,
+            fontPx: (showPrice ? priceFontMm : codeFontMm) * pxPerMm,
             fontWeight: '800',
             fontFamily: showPrice ? "'Vazirmatn', 'Tahoma', sans-serif" : 'monospace',
             color: '#000000',
