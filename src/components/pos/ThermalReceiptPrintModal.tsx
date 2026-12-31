@@ -16,7 +16,9 @@ import {
   Save,
   CheckCircle2,
   MessageSquarePlus,
+  Wand2,
 } from 'lucide-react';
+import { downloadWindowsXp80AutoSetupBat } from '../../utils/xp80AutoSetup';
 
 interface ThermalReceiptPaperProps {
   invoice?: Invoice | null;
@@ -585,11 +587,9 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
   }, [onClose]);
 
   const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
-  // Safe printable box (58mm wide, 5mm right offset inside 80mm roll) fits both centered 72mm heads and left-shifted XP-80 drivers
-  const printInnerMm = paperMm === 58 ? 42 : 58;
-  const printRightOffsetMm = paperMm === 58 ? 2 : 5;
-  // Distance between thermal printhead and tear bar / auto-cutter blade so last lines never stay stuck inside
-  const cutterFeedTailMm = paperMm === 58 ? 10 : 14;
+  // Exact physical thermal head width: 72mm for 80mm roll (XP-80), 48mm for 58mm roll (XP-58)
+  const headWidthMm = paperMm === 58 ? 48 : 72;
+  const printInnerMm = paperMm === 58 ? 46 : 68;
 
   const esc = (value: unknown): string =>
     String(value ?? '')
@@ -912,21 +912,19 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     const basePt = fontSizeMode === 'lg' ? 10 : fontSizeMode === 'md' ? 9 : 8.2;
     const innerHtml = buildSelfContainedReceiptBodyHtml();
 
-    // Note: ZERO parent stylesheet copying! Eliminates Tailwind/index.css `height: 100dvh; overflow-x: hidden;` leaks.
+    // Pure self-contained HTML: ZERO parent CSS leaks, pure Portrait orientation so Chrome never flips landscape/portrait.
     const html = `<!DOCTYPE html>
-<html lang="fa" dir="ltr">
+<html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <title></title>
   <base href="${esc(origin)}/" />
   <link rel="stylesheet" href="${esc(origin)}/fonts/vazirmatn.css" />
-  <style id="dyn-page-style">
+  <style>
     @page {
-      size: ${paperMm}mm 120mm;
+      size: portrait;
       margin: 0;
     }
-  </style>
-  <style>
     * {
       box-sizing: border-box;
       color: #000000;
@@ -936,20 +934,19 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     html, body {
       margin: 0;
       padding: 0;
-      width: ${paperMm}mm;
+      width: ${headWidthMm}mm;
       height: auto;
       background: #ffffff;
       font-family: 'Vazirmatn', 'Tahoma', sans-serif;
-      direction: ltr;
+      direction: rtl;
       overflow: visible;
     }
-    /* Pin box cleanly to physical RIGHT edge with safe margin away from the XP-80 clipped LEFT edge */
+    /* Centered symmetrically inside the exact ${headWidthMm}mm physical printhead starting at (0,0) */
     #thermal-sheet {
       width: ${printInnerMm}mm;
       max-width: ${printInnerMm}mm;
-      margin-left: auto;
-      margin-right: ${printRightOffsetMm}mm;
-      padding: 0.5mm 0.5mm 0 0.5mm;
+      margin: 0 auto;
+      padding: 1mm 1mm 5mm 1mm;
       background: #ffffff;
     }
     #thermal-receipt-box {
@@ -957,7 +954,7 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       direction: rtl;
       text-align: right;
       line-height: 1.25;
-      font-weight: 700;
+      font-weight: 800;
       font-size: ${basePt}pt;
       ${draft.receiptShowBorder ? 'border: 1.2px solid #000; padding: 1.2mm;' : ''}
     }
@@ -1059,23 +1056,11 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       white-space: pre-wrap;
       line-height: 1.3;
     }
-    /* Forces Xprinter driver to advance past the auto-cutter/tear-bar before slicing */
-    #cutter-feed-tail {
-      height: ${cutterFeedTailMm}mm;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      font-size: 5px;
-      line-height: 1;
-      color: #000000;
-      padding-bottom: 0.5mm;
-    }
   </style>
 </head>
 <body>
   <div id="thermal-sheet">
     ${innerHtml}
-    <div id="cutter-feed-tail">.</div>
   </div>
 </body>
 </html>`;
@@ -1085,8 +1070,8 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     iframe.style.position = 'fixed';
     iframe.style.left = '-10000px';
     iframe.style.top = '0';
-    iframe.style.width = `${paperMm}mm`;
-    iframe.style.height = '300mm';
+    iframe.style.width = `${headWidthMm}mm`;
+    iframe.style.height = '297mm';
     iframe.style.border = '0';
     iframe.style.visibility = 'hidden';
     iframe.style.pointerEvents = 'none';
@@ -1108,22 +1093,6 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
     const triggerPrint = () => {
       if (printed) return;
       printed = true;
-
-      // Measure actual rendered height and lock @page height to exact millimeters
-      try {
-        const sheet = doc.getElementById('thermal-sheet');
-        const dynStyle = doc.getElementById('dyn-page-style');
-        if (sheet && dynStyle) {
-          const pxHeight = Math.ceil(
-            Math.max(sheet.scrollHeight, sheet.getBoundingClientRect().height)
-          );
-          const heightMm = Math.max(40, Math.ceil((pxHeight * 25.4) / 96) + 2);
-          dynStyle.textContent = `@page { size: ${paperMm}mm ${heightMm}mm; margin: 0; }`;
-          iframe.style.height = `${heightMm}mm`;
-        }
-      } catch {
-        // fallback to default height in dyn-page-style
-      }
 
       const prevTitle = document.title;
       try {
@@ -1169,9 +1138,6 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
       storePrint: {
         ...(settings.storePrint || {}),
         ...draft,
-        storeTitle: draft.receiptHeaderTitle,
-        storePhone: draft.receiptPhone,
-        storeAddress: draft.receiptAddress,
       },
     });
     setSavedNotice(true);
@@ -1189,9 +1155,6 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
         ...(settings.storePrint || {}),
         ...draft,
         receiptFooterMessage: nextFooter,
-        storeTitle: draft.receiptHeaderTitle,
-        storePhone: draft.receiptPhone,
-        storeAddress: draft.receiptAddress,
       },
     });
     setSavedNotice(true);
@@ -1232,6 +1195,15 @@ export const ThermalReceiptPrintModal: React.FC<ThermalReceiptPrintModalProps> =
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => downloadWindowsXp80AutoSetupBat({ paperWidthMm: paperMm })}
+              title="دانلود تنظیم خودکار فیش‌پرینتر XP-80 (مجزا از لیبل‌زن)"
+              className="px-2 py-1.5 rounded-lg border border-[#D4D4CC] bg-[#F7F7F5] text-[#171717] hover:bg-[#EFEFEA] text-[11px] font-semibold flex items-center gap-1 transition whitespace-nowrap"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-[#0F5C52]" />
+              <span className="hidden sm:inline">تنظیم XP-80</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsQuickEditing((v) => !v)}

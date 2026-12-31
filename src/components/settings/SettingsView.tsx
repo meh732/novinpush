@@ -37,6 +37,7 @@ import {
   X,
   Tag,
   Wand2,
+  Receipt,
 } from 'lucide-react';
 import { BackupManagerModal } from '../backup/BackupManagerModal';
 import { YearEndClosingModal } from '../yearEnd/YearEndClosingModal';
@@ -49,6 +50,7 @@ import type { ElectronServerStatus } from '../../vite-env';
 import type { BotGroupChannel } from '../../types/accounting';
 import { joinAdminSlots, splitAdminSlots } from '../../utils/botBackupService';
 import { downloadWindowsPostekAutoSetupBat } from '../../utils/postekAutoSetup';
+import { downloadWindowsXp80AutoSetupBat } from '../../utils/xp80AutoSetup';
 import { getApiUrl } from '../../utils/apiConfig';
 import { getAuthHeaders } from '../../utils/authSessionStore';
 import {
@@ -60,7 +62,8 @@ import {
 
 type SettingsTabKey =
   | 'general'
-  | 'printing'
+  | 'receipt_print'
+  | 'label_print'
   | 'users'
   | 'bots'
   | 'database'
@@ -82,7 +85,8 @@ export const SettingsView: React.FC = () => {
     visible: boolean;
   }[] = [
     { key: 'general', label: 'عمومی و مالیات', icon: Building2, visible: canEditGeneralSettings },
-    { key: 'printing', label: 'چاپ فیش و لیبل', icon: Tag, visible: canEditGeneralSettings },
+    { key: 'receipt_print', label: 'چاپ فیش (XP-80)', icon: Receipt, visible: canEditGeneralSettings },
+    { key: 'label_print', label: 'چاپ لیبل (POSTEK)', icon: Tag, visible: canEditGeneralSettings },
     { key: 'users', label: 'کاربران و دسترسی', icon: Users, visible: canManageUsersTab },
     { key: 'bots', label: 'ربات تلگرام و بله', icon: Bot, visible: canEditGeneralSettings },
     { key: 'database', label: 'دیتابیس و بکاپ', icon: Database, visible: canEditGeneralSettings },
@@ -104,7 +108,8 @@ export const SettingsView: React.FC = () => {
 
   const isFormTab =
     activeSettingsTab === 'general' ||
-    activeSettingsTab === 'printing' ||
+    activeSettingsTab === 'receipt_print' ||
+    activeSettingsTab === 'label_print' ||
     activeSettingsTab === 'bots';
   const {
     settings,
@@ -148,15 +153,18 @@ export const SettingsView: React.FC = () => {
     settings.invoiceFooterNote || 'کلیه اجناس فروخته شده طبق شرایط گارانتی معتبر شرکت می‌باشد. از اعتماد شما سپاسگزاریم.'
   );
 
-  // Retail Store 80mm Thermal Receipt & Garment Barcode Tag Settings
-  const [storePrintTitle, setStorePrintTitle] = useState(
-    settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه'
+  // Dedicated XP-80 Thermal Receipt Printer Settings (completely separate from POSTEK label settings)
+  const [receiptHeaderTitle, setReceiptHeaderTitle] = useState(
+    settings.storePrint?.receiptHeaderTitle || settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه'
   );
-  const [storePrintPhone, setStorePrintPhone] = useState(
-    settings.storePrint?.storePhone || settings.phone || ''
+  const [receiptPhone, setReceiptPhone] = useState(
+    settings.storePrint?.receiptPhone || settings.storePrint?.storePhone || settings.phone || ''
   );
-  const [storePrintAddress, setStorePrintAddress] = useState(
-    settings.storePrint?.storeAddress || settings.address || ''
+  const [receiptAddress, setReceiptAddress] = useState(
+    settings.storePrint?.receiptAddress || settings.storePrint?.storeAddress || settings.address || ''
+  );
+  const [receiptPaperWidthMm, setReceiptPaperWidthMm] = useState<80 | 58>(
+    settings.storePrint?.receiptPaperWidthMm === 58 ? 58 : 80
   );
   const [storeReceiptFooter, setStoreReceiptFooter] = useState(
     settings.storePrint?.receiptFooterMessage ||
@@ -170,6 +178,10 @@ export const SettingsView: React.FC = () => {
   );
   const [showBarcodeOnReceipt, setShowBarcodeOnReceipt] = useState(
     settings.storePrint?.showBarcodeOnReceipt ?? false
+  );
+  // Dedicated POSTEK Label Printer Settings (completely separate from XP-80 receipt settings)
+  const [storePrintTitle, setStorePrintTitle] = useState(
+    settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه'
   );
   // Garment Barcode Label Roll Dimensions (POSTEK 3-across defaults)
   const initialTagSettings = resolveTagPrintSettings(settings.storePrint);
@@ -327,9 +339,16 @@ export const SettingsView: React.FC = () => {
     setInteractiveBotEnabled(settings.botBackup?.interactiveBotEnabled ?? false);
     setAllowCustomerInvoiceLookup(settings.botBackup?.allowCustomerInvoiceLookup ?? true);
     setRequireCustomerMobileVerification(settings.botBackup?.requireCustomerMobileVerification ?? true);
-    setStorePrintTitle(settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه');
-    setStorePrintPhone(settings.storePrint?.storePhone || settings.phone || '');
-    setStorePrintAddress(settings.storePrint?.storeAddress || settings.address || '');
+    setReceiptHeaderTitle(
+      settings.storePrint?.receiptHeaderTitle || settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه'
+    );
+    setReceiptPhone(
+      settings.storePrint?.receiptPhone || settings.storePrint?.storePhone || settings.phone || ''
+    );
+    setReceiptAddress(
+      settings.storePrint?.receiptAddress || settings.storePrint?.storeAddress || settings.address || ''
+    );
+    setReceiptPaperWidthMm(settings.storePrint?.receiptPaperWidthMm === 58 ? 58 : 80);
     setStoreReceiptFooter(
       settings.storePrint?.receiptFooterMessage ||
         'تعویض کالا تا ۷ روز با همراه داشتن فیش و اتیکت امکان‌پذیر است. از خرید شما سپاسگزاریم.'
@@ -337,6 +356,7 @@ export const SettingsView: React.FC = () => {
     setAutoOpenReceiptPrint(settings.storePrint?.autoOpenReceiptPrint ?? true);
     setShowCashierOnReceipt(settings.storePrint?.showCashierOnReceipt ?? true);
     setShowBarcodeOnReceipt(settings.storePrint?.showBarcodeOnReceipt ?? false);
+    setStorePrintTitle(settings.storePrint?.storeTitle || settings.companyName || 'فروشگاه پوشاک مِه');
     const resolvedTags = resolveTagPrintSettings(settings.storePrint);
     setTagPresetMode(resolvedTags.presetMode);
     setTagColsPerRow(resolvedTags.colsPerRow);
@@ -438,13 +458,17 @@ export const SettingsView: React.FC = () => {
       },
       storePrint: {
         ...(settings.storePrint || {}),
-        storeTitle: storePrintTitle.trim() || companyName,
-        storePhone: storePrintPhone.trim() || phone,
-        storeAddress: storePrintAddress.trim() || address,
+        // Dedicated XP-80 Thermal Receipt fields
+        receiptHeaderTitle: receiptHeaderTitle.trim() || companyName,
+        receiptPhone: receiptPhone.trim() || phone,
+        receiptAddress: receiptAddress.trim() || address,
+        receiptPaperWidthMm,
         receiptFooterMessage: storeReceiptFooter.trim(),
         autoOpenReceiptPrint,
         showCashierOnReceipt,
         showBarcodeOnReceipt,
+        // Dedicated POSTEK Barcode Label fields
+        storeTitle: storePrintTitle.trim() || companyName,
         tagPresetMode,
         tagColsPerRow: Math.max(1, Math.min(4, Math.round(tagColsPerRow) || 3)),
         tagWidthMm: Math.max(18, Math.min(120, Number(tagWidthMm) || 32)),
@@ -648,13 +672,16 @@ export const SettingsView: React.FC = () => {
           <div className="flex items-center justify-between border-b border-[#EFEFEA] pb-3">
             <div className="font-bold text-[#171717] text-sm flex items-center gap-2">
               {activeSettingsTab === 'general' && <Building2 className="w-4 h-4 text-[#0F5C52]" />}
-              {activeSettingsTab === 'printing' && <Tag className="w-4 h-4 text-[#0F5C52]" />}
+              {activeSettingsTab === 'receipt_print' && <Receipt className="w-4 h-4 text-[#0F5C52]" />}
+              {activeSettingsTab === 'label_print' && <Tag className="w-4 h-4 text-[#0F5C52]" />}
               {activeSettingsTab === 'bots' && <Bot className="w-4 h-4 text-[#0F5C52]" />}
               <span>
                 {activeSettingsTab === 'general'
                   ? 'مشخصات شرکت، مالیات و شماره‌گذاری اسناد'
-                  : activeSettingsTab === 'printing'
-                  ? 'تنظیمات چاپ فیش حرارتی ۸۰mm و لیبل بارکد'
+                  : activeSettingsTab === 'receipt_print'
+                  ? 'تنظیمات مستقل فیش‌پرینتر حرارتی (Xprinter XP-80 / XP-58)'
+                  : activeSettingsTab === 'label_print'
+                  ? 'تنظیمات مستقل لیبل‌زن بارکد (POSTEK C168/200s)'
                   : 'تنظیمات ربات‌های تلگرام و بله'}
               </span>
             </div>
@@ -884,52 +911,65 @@ export const SettingsView: React.FC = () => {
             </div>
           )}
 
-          {/* Retail Store 80mm Thermal Receipt & Barcode Tag Settings */}
-          {activeSettingsTab === 'printing' && (
-          <div className="p-4 bg-[#ECF5F3]/50 rounded-xl border border-[#C6E2DC] space-y-3">
-            <div className="font-bold text-[#0F5C52] text-xs flex items-center gap-2">
-              <Layers className="w-4 h-4 shrink-0" />
-              <span>تنظیمات چاپ فیش حرارتی ۸۰ میلی‌متری و اتیکت بارکد لباس</span>
+          {/* TAB: DEDICATED RECEIPT PRINTER (XP-80 / XP-58) */}
+          {activeSettingsTab === 'receipt_print' && (
+          <div className="p-4 bg-[#FBFBF9] rounded-xl border border-[#E5E5DF] space-y-3">
+            <div className="font-bold text-[#171717] text-xs flex items-center gap-2">
+              <Receipt className="w-4 h-4 shrink-0 text-[#0F5C52]" />
+              <span>تنظیمات اختصاصی فیش فروش صندوق (کاملاً مجزا از پرینتر لیبل)</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-[#171717] mb-1">
-                  نام فروشگاه در سربرگ فیش و اتیکت
+                  نام فروشگاه در سربرگ فیش
                 </label>
                 <input
                   type="text"
-                  value={storePrintTitle}
-                  onChange={(e) => setStorePrintTitle(e.target.value)}
+                  value={receiptHeaderTitle}
+                  onChange={(e) => setReceiptHeaderTitle(e.target.value)}
                   className="ledger-input py-1.5 text-xs bg-white"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#171717] mb-1">
-                  تلفن فروشگاه روی فیش مشتری
+                  تلفن فروشگاه روی فیش
                 </label>
                 <input
                   type="text"
-                  value={storePrintPhone}
-                  onChange={(e) => setStorePrintPhone(e.target.value)}
+                  value={receiptPhone}
+                  onChange={(e) => setReceiptPhone(e.target.value)}
                   dir="ltr"
                   className="ledger-input py-1.5 text-xs bg-white font-mono"
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#171717] mb-1">
+                  عرض رول فیش‌پرینتر
+                </label>
+                <select
+                  value={receiptPaperWidthMm}
+                  onChange={(e) => setReceiptPaperWidthMm(Number(e.target.value) === 58 ? 58 : 80)}
+                  className="ledger-input py-1.5 text-xs bg-white font-semibold"
+                >
+                  <option value={80}>۸۰ میلی‌متر (XP-80)</option>
+                  <option value={58}>۵۸ میلی‌متر (XP-58)</option>
+                </select>
+              </div>
+              <div className="sm:col-span-3">
                 <label className="block text-[11px] font-semibold text-[#171717] mb-1">
                   آدرس فروشگاه روی فیش حرارتی
                 </label>
                 <input
                   type="text"
-                  value={storePrintAddress}
-                  onChange={(e) => setStorePrintAddress(e.target.value)}
+                  value={receiptAddress}
+                  onChange={(e) => setReceiptAddress(e.target.value)}
                   className="ledger-input py-1.5 text-xs bg-white"
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-3">
                 <label className="block text-[11px] font-semibold text-[#171717] mb-1">
-                  متن شرایط تعویض و پیام پایین فیش ۸۰mm
+                  متن شرایط تعویض و پیام پایین فیش
                 </label>
                 <input
                   type="text"
@@ -973,16 +1013,59 @@ export const SettingsView: React.FC = () => {
                   className="mt-0.5 accent-[#0F5C52]"
                 />
                 <span className="text-[11px] font-semibold text-[#171717]">
-                  چاپ بارکد فیش جهت تعویض و مرجوعی سریع
+                  چاپ بارکد زیر فیش (پیش‌فرض خاموش)
                 </span>
               </label>
             </div>
 
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white border border-[#E5E5DF]">
+              <p className="text-[11px] text-[#5C5C57] leading-relaxed">
+                این اسکریپت <strong className="text-[#171717]">فقط</strong> مخصوص فیش‌پرینتر <strong className="text-[#171717]">XP-{receiptPaperWidthMm}</strong> است و هیچ کاری به پرینتر لیبل POSTEK ندارد (رفع صف گیرکرده، خروج از Offline و باز کردن تنظیم تیغه کاتر).
+              </p>
+              <button
+                type="button"
+                onClick={() => downloadWindowsXp80AutoSetupBat({ paperWidthMm: receiptPaperWidthMm })}
+                className="px-3.5 py-2 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>تنظیم خودکار XP-{receiptPaperWidthMm} (مجزا)</span>
+              </button>
+            </div>
+          </div>
+          )}
+
+          {/* TAB: DEDICATED BARCODE LABEL PRINTER (POSTEK) */}
+          {activeSettingsTab === 'label_print' && (
+          <div className="p-4 bg-[#ECF5F3]/50 rounded-xl border border-[#C6E2DC] space-y-3">
+            <div className="font-bold text-[#0F5C52] text-xs flex items-center gap-2">
+              <Tag className="w-4 h-4 shrink-0" />
+              <span>تنظیمات اختصاصی چاپ لیبل بارکد (کاملاً مجزا از فیش‌پرینتر XP-80)</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b border-[#D6E8E4]">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#171717] mb-1">
+                  نام فروشگاه فقط روی برچسب / اتیکت بارکد
+                </label>
+                <input
+                  type="text"
+                  value={storePrintTitle}
+                  onChange={(e) => setStorePrintTitle(e.target.value)}
+                  className="ledger-input py-1.5 text-xs bg-white"
+                />
+              </div>
+              <div className="flex items-end">
+                <span className="text-[11px] text-[#5C5C57] pb-2">
+                  تغییر این نام هیچ تاثیری روی سربرگ فیش حرارتی فروش ندارد.
+                </span>
+              </div>
+            </div>
+
             {/* Automatic Barcode Label Roll Calibration (POSTEK 3-across / A4) */}
-            <div className="pt-3 mt-1 border-t border-[#E5E5DF] space-y-3">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-bold text-[#171717] text-xs flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-[#0F5C52]" />
+                  <Layers className="w-3.5 h-3.5 text-[#0F5C52]" />
                   <span>ابعاد خودکار چاپ لیبل بارکد (رول ۳ تایی POSTEK / A4)</span>
                 </div>
                 <span className="text-[11px] font-mono font-bold text-[#0F5C52] bg-[#ECF5F3] border border-[#C6E2DC] px-2.5 py-0.5 rounded-lg tabular-nums" dir="ltr">
@@ -1161,7 +1244,7 @@ export const SettingsView: React.FC = () => {
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white border border-[#C6E2DC]">
                 <p className="text-[11px] text-[#5C5C57] leading-relaxed">
-                  برای تنظیم خودکار ابعاد <strong className="text-[#171717]" dir="ltr">{computeTagRollWidthMm(tagColsPerRow, tagWidthMm, tagGapXMm, tagMarginXMm)}×{Number((tagHeightMm + Math.max(0, tagGapYMm)).toFixed(1))}mm</strong> روی درایور <strong className="text-[#171717]">POSTEK</strong>، خاموش کردن همیشگی هدر/آدرس سایت و قفل کردن چاپ روی ردیف اول در <strong className="text-[#171717]">Chrome / Edge / PWA ویندوز</strong>، یک‌بار فایل زیر را دانلود و اجرا کنید:
+                  این اسکریپت <strong className="text-[#171717]">فقط</strong> مخصوص لیبل‌زن <strong className="text-[#171717]">POSTEK</strong> است و هیچ کاری به فیش‌پرینتر XP-80 ندارد. اگر پرینتر روشن و USB وصل است اما از لیست ویندوز حذف شده، به‌صورت خودکار USB را اسکن و صف پرینتر را بازیابی می‌کند و ابعاد <strong className="text-[#171717]" dir="ltr">{computeTagRollWidthMm(tagColsPerRow, tagWidthMm, tagGapXMm, tagMarginXMm)}×{Number((tagHeightMm + Math.max(0, tagGapYMm)).toFixed(1))}mm</strong> را روی آن تنظیم می‌کند:
                 </p>
                 <button
                   type="button"
@@ -1179,7 +1262,7 @@ export const SettingsView: React.FC = () => {
                   className="px-3.5 py-2 bg-[#0F5C52] hover:bg-[#0B463E] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
-                  <span>تنظیم خودکار POSTEK و PWA ویندوز (۱ کلیک)</span>
+                  <span>بازیابی و تنظیم خودکار POSTEK (مجزا)</span>
                 </button>
               </div>
             </div>

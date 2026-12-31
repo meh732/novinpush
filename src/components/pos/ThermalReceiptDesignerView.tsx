@@ -169,9 +169,6 @@ export const ThermalReceiptDesignerView: React.FC = () => {
       storePrint: {
         ...storePrint,
         ...draft,
-        storeTitle: draft.receiptHeaderTitle,
-        storePhone: draft.receiptPhone,
-        storeAddress: draft.receiptAddress,
       },
     });
     setSavedBanner('طراحی فیش پرینتر ذخیره شد و از این پس در تمام فروش‌های صندوق اعمال می‌شود.');
@@ -201,15 +198,15 @@ export const ThermalReceiptDesignerView: React.FC = () => {
   };
 
   const paperMm = draft.receiptPaperWidthMm === 58 ? 58 : 80;
-  const printInnerMm = paperMm === 58 ? 54 : 76;
+  const printInnerMm = paperMm === 58 ? 46 : 68;
 
   return (
     <div className="space-y-4">
       <style>{`
         @media print {
           @page {
-            size: ${paperMm}mm auto;
-            margin: 2mm;
+            size: portrait;
+            margin: 0;
           }
           body * {
             visibility: hidden !important;
@@ -219,11 +216,12 @@ export const ThermalReceiptDesignerView: React.FC = () => {
           }
           #thermal-designer-preview-receipt {
             position: fixed !important;
-            inset: 0 auto auto 0 !important;
+            top: 0 !important;
+            left: 2mm !important;
             width: ${printInnerMm}mm !important;
             max-width: ${printInnerMm}mm !important;
             margin: 0 !important;
-            padding: 2mm !important;
+            padding: 1mm !important;
             box-shadow: none !important;
             background: #ffffff !important;
             color: #000000 !important;
