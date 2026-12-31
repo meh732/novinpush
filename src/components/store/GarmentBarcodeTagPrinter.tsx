@@ -12,6 +12,7 @@ import {
   escapePrintHtml,
   resolveTagPrintSettings,
 } from '../../utils/garmentTagPresets';
+import { exportGarmentTagsExactPdf } from '../../utils/garmentTagPdf';
 import {
   Printer,
   Search,
@@ -24,6 +25,7 @@ import {
   SlidersHorizontal,
   Save,
   X,
+  FileDown,
 } from 'lucide-react';
 
 export interface TagPrintQueueItem {
@@ -71,10 +73,11 @@ function generateBarcodeSvgMarkup(
       background: 'transparent',
       lineColor: '#000000',
     });
-    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
     svg.style.width = '100%';
-    svg.style.maxWidth = '100%';
-    svg.style.height = 'auto';
+    svg.style.height = '100%';
     svg.style.display = 'block';
     svg.style.margin = '0 auto';
     return svg.outerHTML;
@@ -153,6 +156,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const [showPrice, setShowPrice] = useState<boolean>(resolvedInit.showPrice);
   const [showCode, setShowCode] = useState<boolean>(resolvedInit.showCode);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const [queue, setQueue] = useState<TagPrintQueueItem[]>(() => {
     if (initialItems && initialItems.length > 0) {
@@ -331,28 +335,50 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   const rowPageHeightMm = spec.isA4
     ? 297
     : Number((labelHeightMm + Math.max(0, gapYMm)).toFixed(1));
-  const isCompact3Up = !spec.isA4 && safeCols >= 3 && labelWidthMm <= 36;
+  const isCompact3Up = !spec.isA4 && labelHeightMm <= 24;
   const computedBarcodeHeight = isCompact3Up
-    ? Math.max(14, Math.min(22, Math.round(labelHeightMm * 0.85)))
-    : Math.max(18, Math.min(30, Math.round(labelHeightMm * 0.9)));
+    ? Math.max(14, Math.min(20, Math.round(labelHeightMm * 0.8)))
+    : Math.max(18, Math.min(28, Math.round(labelHeightMm * 0.9)));
+
+  // Exact millimeter vertical budget so text + barcode NEVER spill onto row 2
+  const compactPadY = isCompact3Up ? 0.8 : 1.2;
+  const compactPadX = isCompact3Up ? Math.max(1.8, Number((labelWidthMm * 0.065).toFixed(2))) : Math.max(2.0, Number((labelWidthMm * 0.06).toFixed(2)));
+  const compactGap = isCompact3Up ? 0.3 : 0.45;
+  const storeH = showStoreName ? (isCompact3Up ? 2.0 : 2.6) : 0;
+  const titleH = isCompact3Up ? 2.4 : 3.2;
+  const codeNumH = showCode ? (isCompact3Up ? 2.0 : 2.5) : 0;
+  const buildFooterHeight = (hasFooter: boolean) => (hasFooter ? (isCompact3Up ? 2.3 : 3.1) : 0);
 
   const buildTagCardHtml = (tag: ExpandedTagEntry) => {
+    // Render bars ONLY inside SVG so height is controlled strictly in millimeters with zero text overflow
     const svgMarkup = generateBarcodeSvgMarkup(tag.barcode, {
-      height: computedBarcodeHeight,
-      fontSize: isCompact3Up ? 8 : 9,
-      barWidth: isCompact3Up ? 1.05 : 1.2,
-      displayValue: showCode,
+      height: 24,
+      fontSize: 8,
+      barWidth: 1.0,
+      displayValue: false,
     });
     const showSecondaryCode = showCode && hasDistinctSecondaryCode(tag.code, tag.barcode);
+    const hasFooter = showPrice || showSecondaryCode;
+    const footerH = buildFooterHeight(hasFooter);
     const priceText = formatCurrency(tag.salePrice, currency);
+    const visibleBlocks =
+      (showStoreName ? 1 : 0) + 1 + 1 + (showCode ? 1 : 0) + (hasFooter ? 1 : 0);
+    const innerH = Math.max(10, labelHeightMm - compactPadY * 2);
+    const reservedH =
+      storeH + titleH + codeNumH + footerH + Math.max(0, visibleBlocks - 1) * compactGap;
+    const barcodeBoxH = Math.max(
+      4.5,
+      Math.min(isCompact3Up ? 11 : 16, Number((innerH - reservedH).toFixed(2)))
+    );
 
     return `
       <div class="tag-card">
         ${showStoreName ? `<div class="tag-store">${escapePrintHtml(storeTitle)}</div>` : ''}
         <div class="tag-title">${escapePrintHtml(tag.title)}</div>
-        <div class="tag-barcode">${svgMarkup}</div>
+        <div class="tag-barcode" style="height:${barcodeBoxH}mm">${svgMarkup}</div>
+        ${showCode ? `<div class="tag-barcode-num" dir="ltr">${escapePrintHtml(tag.barcode)}</div>` : ''}
         ${
-          showPrice || showSecondaryCode
+          hasFooter
             ? `<div class="tag-footer ${showPrice && showSecondaryCode ? 'between' : 'center'}">
                 ${showSecondaryCode ? `<span class="tag-code" dir="ltr">${escapePrintHtml(tag.code)}</span>` : ''}
                 ${showPrice ? `<span class="tag-price">${escapePrintHtml(priceText)}</span>` : ''}
@@ -378,6 +404,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       offsetXMm !== 0 || offsetYMm !== 0
         ? `transform: translate(${offsetXMm}mm, ${offsetYMm}mm);`
         : '';
+    const singleRollRow = !spec.isA4 && rowsToPrint.length === 1;
 
     const bodyHtml = spec.isA4
       ? `<div class="a4-sheet">${tagsToPrint.map((tag) => buildTagCardHtml(tag)).join('')}</div>`
@@ -394,7 +421,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
   <style>
     @page {
       size: ${pageSizeCss};
-      margin: 0mm !important;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
@@ -402,12 +429,15 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       print-color-adjust: exact;
     }
     html, body {
-      margin: 0 !important;
-      padding: 0 !important;
+      margin: 0;
+      padding: 0;
       width: ${pageWidthCss};
-      background: #ffffff !important;
-      color: #000000 !important;
+      ${singleRollRow ? `height: ${rowPageHeightMm}mm; overflow: hidden;` : ''}
+      background: #ffffff;
+      color: #000000;
       font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+      display: block;
+      vertical-align: top;
     }
     .a4-sheet {
       width: 210mm;
@@ -421,6 +451,9 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       ${shiftTransform}
     }
     .tag-row {
+      position: relative;
+      top: 0;
+      left: 0;
       width: ${totalRollWidthMm}mm;
       height: ${rowPageHeightMm}mm;
       padding: 0 ${marginXMm}mm;
@@ -428,6 +461,7 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       grid-template-columns: repeat(${safeCols}, ${labelWidthMm}mm);
       column-gap: ${gapXMm}mm;
       align-items: start;
+      align-content: start;
       justify-items: stretch;
       margin: 0;
       overflow: hidden;
@@ -444,12 +478,13 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     .tag-card {
       width: ${labelWidthMm}mm;
       height: ${labelHeightMm}mm;
-      padding: ${isCompact3Up ? '0.7mm 0.9mm' : '1.2mm 1.6mm'};
+      padding: ${compactPadY}mm ${compactPadX}mm;
       border: ${spec.isA4 ? '0.25pt dashed #bbbbbb' : 'none'};
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: center;
       align-items: center;
+      gap: ${compactGap}mm;
       text-align: center;
       background: #ffffff;
       overflow: hidden;
@@ -457,9 +492,10 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       break-inside: avoid;
     }
     .tag-store {
-      font-size: ${isCompact3Up ? '5.6pt' : '7pt'};
+      font-size: ${isCompact3Up ? '1.65mm' : '2.2mm'};
       font-weight: 700;
-      line-height: 1.1;
+      line-height: 1.05;
+      height: ${isCompact3Up ? '2.0mm' : '2.6mm'};
       width: 100%;
       white-space: nowrap;
       overflow: hidden;
@@ -467,9 +503,10 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
       color: #111111;
     }
     .tag-title {
-      font-size: ${isCompact3Up ? '6.6pt' : '7.8pt'};
+      font-size: ${isCompact3Up ? '1.95mm' : '2.6mm'};
       font-weight: 800;
-      line-height: 1.15;
+      line-height: 1.05;
+      height: ${isCompact3Up ? '2.4mm' : '3.2mm'};
       width: 100%;
       white-space: nowrap;
       overflow: hidden;
@@ -478,27 +515,39 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
     .tag-barcode {
       width: 100%;
-      flex: 1;
-      min-height: 0;
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      padding: 0.2mm 0;
+      margin: 0;
+      padding: 0;
     }
     .tag-barcode svg {
-      max-width: 100%;
-      max-height: 100%;
-      width: auto;
-      height: auto;
+      width: 100%;
+      height: 100%;
       display: block;
+    }
+    .tag-barcode-num {
+      font-family: monospace;
+      font-size: ${isCompact3Up ? '1.75mm' : '2.2mm'};
+      font-weight: 700;
+      line-height: 1.05;
+      height: ${isCompact3Up ? '2.0mm' : '2.5mm'};
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      color: #000000;
+      letter-spacing: 0.15mm;
     }
     .tag-footer {
       width: 100%;
+      height: ${isCompact3Up ? '2.3mm' : '3.1mm'};
       display: flex;
       align-items: center;
       gap: 1mm;
-      line-height: 1.1;
+      line-height: 1.05;
+      overflow: hidden;
     }
     .tag-footer.between {
       justify-content: space-between;
@@ -508,13 +557,13 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
     .tag-code {
       font-family: monospace;
-      font-size: ${isCompact3Up ? '5.4pt' : '6.6pt'};
+      font-size: ${isCompact3Up ? '1.5mm' : '2.0mm'};
       font-weight: 700;
       color: #111111;
       white-space: nowrap;
     }
     .tag-price {
-      font-size: ${isCompact3Up ? '6.5pt' : '7.8pt'};
+      font-size: ${isCompact3Up ? '2.0mm' : '2.6mm'};
       font-weight: 800;
       color: #000000;
       white-space: nowrap;
@@ -550,11 +599,16 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     const triggerPrint = () => {
       if (printed) return;
       printed = true;
+      const prevTitle = document.title;
       try {
+        // Temporarily blank parent & iframe titles so Chromium never prints the app title if Headers is toggled on
+        document.title = '\u200B';
+        doc.title = '\u200B';
         win.focus();
         win.print();
       } finally {
         setTimeout(() => {
+          document.title = prevTitle;
           if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
         }, 2500);
       }
@@ -570,23 +624,62 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
     }
   };
 
+  const getSampleRowTags = (): ExpandedTagEntry[] =>
+    expandedTags.length > 0
+      ? expandedTags.slice(0, safeCols)
+      : Array.from({ length: safeCols }).map((_, idx) => ({
+          key: `test-${idx}`,
+          title: 'تست تراز لیبل بارکد',
+          code: '00401078',
+          barcode: '00401078',
+          salePrice: 12000000,
+        }));
+
   const handlePrint = () => {
     if (totalTagsCount === 0) return;
     printTagsViaIframe(expandedTags);
   };
 
   const handlePrintTestRow = () => {
-    const sampleTags: ExpandedTagEntry[] =
-      expandedTags.length > 0
-        ? expandedTags.slice(0, safeCols)
-        : Array.from({ length: safeCols }).map((_, idx) => ({
-            key: `test-${idx}`,
-            title: 'تست تراز لیبل بارکد',
-            code: '00401078',
-            barcode: '00401078',
-            salePrice: 12000000,
-          }));
-    printTagsViaIframe(sampleTags);
+    printTagsViaIframe(getSampleRowTags());
+  };
+
+  const handleExportPdf = async (tagsToExport: ExpandedTagEntry[], isTest = false) => {
+    if (tagsToExport.length === 0 || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const ok = await exportGarmentTagsExactPdf({
+        tags: tagsToExport,
+        storeTitle,
+        currency,
+        isA4: spec.isA4,
+        colsPerRow: safeCols,
+        labelWidthMm,
+        labelHeightMm,
+        gapXMm,
+        gapYMm,
+        marginXMm,
+        offsetXMm,
+        offsetYMm,
+        showStoreName,
+        showPrice,
+        showCode,
+        formatPrice: formatCurrency,
+        fileName: isTest
+          ? `test_row1_${safeCols}up_${labelWidthMm}x${labelHeightMm}mm.pdf`
+          : undefined,
+      });
+      if (ok) {
+        setNotice(
+          spec.isA4
+            ? 'فایل PDF دقیق A4 بدون هیچ متن اضافه‌ای دانلود شد.'
+            : `فایل PDF دقیق با ابعاد واقعی ${toPersianDigits(totalRollWidthMm)}×${toPersianDigits(rowPageHeightMm)}mm (شروع از اولین ردیف، بدون هدر و آدرس سایت) دانلود شد.`
+        );
+        setTimeout(() => setNotice(null), 5000);
+      }
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const content = (
@@ -635,25 +728,33 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
           </button>
           <button
             type="button"
+            disabled={totalTagsCount === 0 || isExportingPdf}
+            onClick={() => void handleExportPdf(expandedTags, false)}
+            className="px-3.5 py-2 bg-[#ECF5F3] hover:bg-[#DCEEE9] disabled:opacity-45 border border-[#0F5C52]/30 text-[#0F5C52] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <FileDown className="w-4 h-4" />
+            <span>{isExportingPdf ? 'در حال ساخت...' : 'PDF دقیق (بدون هدر)'}</span>
+          </button>
+          <button
+            type="button"
             disabled={totalTagsCount === 0}
             onClick={handlePrint}
             className="px-4 py-2 bg-[#0F5C52] hover:bg-[#0B463E] disabled:opacity-45 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
           >
             <Printer className="w-4 h-4" />
             <span className="tabular-nums">
-              چاپ ({toPersianDigits(totalTagsCount)} اتیکت · {toPersianDigits(tagRows.length)} ردیف)
+              چاپ مستقیم ({toPersianDigits(totalTagsCount)} اتیکت · {toPersianDigits(tagRows.length)} ردیف)
             </span>
           </button>
         </div>
       </div>
 
-      {/* Compact Chrome Print Guidance */}
-      <div className="px-3.5 py-2 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-wrap items-center justify-between gap-2">
-        <span>
-          نکته چاپ تمیز: در پنجره پرینت مرورگر (<strong className="text-[#171717]">More settings</strong>)، گزینه{' '}
-          <strong className="text-[#171717]">Headers and footers</strong> را خاموش، <strong className="text-[#171717]">Margins</strong> را روی <strong className="text-[#171717]">None</strong> و <strong className="text-[#171717]">Scale</strong> را روی <strong className="text-[#171717]">100%</strong> بگذارید.
+      {/* Compact Chrome & POSTEK Alignment Guidance */}
+      <div className="px-3.5 py-2 bg-[#FBFBF9] border border-[#E5E5DF] rounded-xl text-[11px] text-[#5C5C57] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span className="leading-relaxed">
+          برای حذف کامل آدرس سایت و تاریخ و چاپ دقیق روی <strong className="text-[#171717]">اولین ردیف</strong>: از دکمه <strong className="text-[#0F5C52]">PDF دقیق (بدون هدر)</strong> استفاده کنید و در پنجره چاپ <strong className="text-[#171717]">Actual size (100%)</strong> بزنید؛ یا در چاپ مستقیم، گزینه <strong className="text-[#171717]">Headers and footers</strong> را خاموش، <strong className="text-[#171717]">Margins</strong> را روی <strong className="text-[#171717]">None</strong> و اندازه کاغذ درایور <strong className="text-[#171717]">POSTEK</strong> را روی <strong className="text-[#171717]" dir="ltr">{totalRollWidthMm}×{rowPageHeightMm}mm</strong> قرار دهید.
         </span>
-        <span className="font-mono text-[#0F5C52] font-bold tabular-nums" dir="ltr">
+        <span className="font-mono text-[#0F5C52] font-bold tabular-nums shrink-0" dir="ltr">
           {spec.isA4 ? 'A4 Portrait' : `${totalRollWidthMm}mm × ${rowPageHeightMm}mm`}
         </span>
       </div>
@@ -670,7 +771,16 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                 این تنظیمات با ذخیره، به‌صورت خودکار در بخش تنظیمات و همه پنجره‌های چاپ لیبل اعمال می‌شوند.
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isExportingPdf}
+                onClick={() => void handleExportPdf(getSampleRowTags(), true)}
+                className="px-3 py-1.5 bg-[#ECF5F3] hover:bg-[#DCEEE9] border border-[#0F5C52]/30 text-[#0F5C52] rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>تست ۱ ردیف PDF</span>
+              </button>
               <button
                 type="button"
                 onClick={handlePrintTestRow}
@@ -1064,13 +1174,20 @@ export const GarmentBarcodeTagPrinter: React.FC<GarmentBarcodeTagPrinterProps> =
                             <div className="text-[10.5px] font-bold text-[#171717] line-clamp-1 w-full">
                               {tag.title}
                             </div>
-                            <BarcodeSvg
-                              value={tag.barcode}
-                              height={computedBarcodeHeight}
-                              fontSize={8}
-                              barWidth={isCompact3Up ? 1.0 : 1.2}
-                              displayValue={showCode}
-                            />
+                            <div className="w-full px-1">
+                              <BarcodeSvg
+                                value={tag.barcode}
+                                height={computedBarcodeHeight}
+                                fontSize={8}
+                                barWidth={isCompact3Up ? 1.0 : 1.15}
+                                displayValue={false}
+                              />
+                            </div>
+                            {showCode && (
+                              <div className="text-[8.5px] font-mono font-bold text-[#171717] leading-none tracking-wide" dir="ltr">
+                                {tag.barcode}
+                              </div>
+                            )}
                             {(showPrice || showSecondaryCode) && (
                               <div
                                 className={`flex items-center w-full pt-0.5 text-[9.5px] tabular-nums gap-1 ${

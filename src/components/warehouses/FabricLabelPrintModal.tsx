@@ -200,9 +200,9 @@ export const FabricLabelPrintModal: React.FC<FabricLabelPrintModalProps> = ({
   <title></title>
   <link rel="stylesheet" href="${typeof window !== 'undefined' ? window.location.origin : ''}/fonts/vazirmatn.css" />
   <style>
-    @page { size: ${wMm}mm ${hMm}mm; margin: 0mm !important; }
+    @page { size: ${wMm}mm ${hMm}mm; margin: 0; }
     * { box-sizing: border-box; font-family: 'Vazirmatn', 'Tahoma', sans-serif; }
-    html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000; width: ${wMm}mm; }
+    html, body { margin: 0; padding: 0; background: #fff; color: #000; width: ${wMm}mm; height: ${hMm}mm; overflow: hidden; }
     .sticker {
       width: ${wMm}mm;
       height: ${hMm}mm;
@@ -269,11 +269,15 @@ export const FabricLabelPrintModal: React.FC<FabricLabelPrintModalProps> = ({
     doc.write(html);
     doc.close();
     const go = () => {
+      const prevTitle = document.title;
       try {
+        document.title = '\u200B';
+        doc.title = '\u200B';
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
       } finally {
         setTimeout(() => {
+          document.title = prevTitle;
           if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
         }, 2500);
       }
